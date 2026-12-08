@@ -59,6 +59,13 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
 [data-modo=tiempo] .fila [data-solo=tiempo],[data-modo=km] .fila [data-solo=km],[data-modo=zona] .fila [data-solo=zona]{display:flex}
 .btn.sm{height:40px;padding:0 12px;font-size:15px}.btn.sec{background:var(--soft);color:var(--ink)}
 .zbtns{gap:6px}
+.opc summary{cursor:pointer;font-weight:700;font-size:15px;list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:32px}
+.opc summary::-webkit-details-marker{display:none}
+.opc summary::before{content:'';width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg);transition:transform .15s}
+.opc[open] summary::before{transform:rotate(45deg)}
+.opc .fila{margin-top:8px}
+.chk{display:flex;align-items:center;gap:8px;color:var(--ink)!important;cursor:pointer}
+.chk input{width:22px!important;height:22px!important;accent-color:var(--red)}
 </style>
 </head>
 <body>
@@ -84,9 +91,19 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
     <label data-solo="tiempo">Hasta <select id="min"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select> min</label>
     <label data-solo="km">Radio <select id="radio"><option>2</option><option>5</option><option selected>10</option><option>20</option><option>40</option></select> km</label>
     <span data-solo="zona" class="zbtns"><button class="btn sm" id="dib">Dibujar zona</button><button class="btn sm sec" id="borrar">Borrar</button></span>
-    <label>Ordenar <select id="orden"><option value="precio">por precio</option><option value="dist">por cercanía</option></select></label>
-    <label>Depósito <input id="litros" type="number" min="5" max="150" step="5" value="50" inputmode="numeric"> l</label>
+    <label>Ordenar <select id="orden"><option value="coste">por coste real</option><option value="precio">por precio</option><option value="dist">por cercanía</option></select></label>
   </div>
+  <details class="opc" id="opc">
+    <summary>Opciones · <span id="opcRes"></span></summary>
+    <div class="fila">
+      <label>Depósito <input id="litros" type="number" min="5" max="150" step="5" value="50" inputmode="numeric"> l</label>
+      <label>Consumo <input id="cons" type="number" min="2" max="20" step="0.5" value="6" inputmode="decimal"> l/100 km</label>
+    </div>
+    <div class="fila">
+      <label class="chk"><input type="checkbox" id="abiertas"> Solo abiertas ahora</label>
+      <label class="chk"><input type="checkbox" id="restr"> Incluir venta solo a socios</label>
+    </div>
+  </details>
 </div>
 
 <style>
@@ -97,7 +114,7 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
 .lista{list-style:none;margin:0;padding:0}
 .est{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 14px;padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer}
 .est:hover,.est.act{background:var(--soft)}
-.precio{font-size:34px;line-height:1;grid-row:span 3;display:flex;flex-direction:column;gap:6px}
+.precio{font-size:34px;line-height:1;grid-row:span 4;display:flex;flex-direction:column;gap:6px}
 .precio sup{font-size:18px;vertical-align:top;position:relative;top:2px}
 .precio small{font-size:12px;font-weight:600;font-stretch:100%;color:var(--mut)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
@@ -111,8 +128,19 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
 .vacio{padding:32px 16px;color:var(--mut)}
 .vacio h2{color:var(--ink);font-size:22px;margin:0 0 8px;line-height:1.15}
 .mas{display:block;margin:14px auto 24px;background:var(--soft);color:var(--ink)}
+.socio{background:var(--soft);color:var(--mut);font-size:12px;font-weight:700;padding:2px 7px;border-radius:4px;margin-left:6px;vertical-align:2px;white-space:nowrap}
+.est{position:relative}.est h3{padding-right:40px}
+.fav{position:absolute;top:8px;right:8px;width:44px;height:44px;border:0;background:none;cursor:pointer;color:var(--mut);display:grid;place-items:center;border-radius:50%}
+.fav[aria-pressed=true]{color:#f2a900}.fav svg{width:24px;height:24px}
+.coste{font-size:14px}.coste b{font-weight:700}
+.favs h2,.res-h{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:800;font-stretch:112%}
+.favs{border-bottom:6px solid var(--soft)}
+.favs .na{opacity:.55}
+.tend{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:4px 12px;align-items:center;font-size:14px;padding-top:6px;border-top:1px solid var(--line);margin-top:6px}
+.tend svg{width:110px;height:34px;overflow:visible}.tend .sube{color:var(--red);font-weight:700}.tend .baja{color:var(--ok);font-weight:700}
 .pie{padding:16px;font-size:13px;color:var(--mut)}.pie a{color:inherit}
 </style>
+<div class="favs" id="favs" hidden></div>
 <div class="resumen" id="resumen" hidden></div>
 <ul class="lista" id="lista"></ul>
 <div class="vacio" id="vacio">
@@ -146,7 +174,8 @@ const store = {get(k, d){try{const v = localStorage.getItem('gas.' + k); return 
                set(k, v){try{localStorage.setItem('gas.' + k, JSON.stringify(v))}catch{}}};
 
 let E = [], FUELS = [], lugares = [], meta = {};
-const st = {fuel: store.get('fuel', 'g95'), radio: store.get('radio', 10), orden: store.get('orden', 'precio'),
+const st = {fuel: store.get('fuel', 'g95'), radio: store.get('radio', 10), orden: store.get('orden2', 'coste'), cons: store.get('cons', 6), abiertas: store.get('abiertas', false),
+            restr: store.get('restr', false), favs: store.get('favs', []),
             litros: store.get('litros', 50), centro: store.get('centro', null), max: 30, sel: null,
             modo: store.get('modo', 'tiempo'), min: store.get('min', 10), zona: store.get('zona', null)};
 
@@ -251,7 +280,8 @@ async function cargar() {
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     meta = j; FUELS = j.combustibles;
-    E = j.filas.map((f, i) => ({i, r: f[0], d: f[1], m: f[2], p: f[3], cp: f[4], h: f[5], lat: f[6], lon: f[7], pr: f.slice(8)}));
+    E = j.filas.map((f, i) => ({i, id: f[0], tv: f[1], r: f[2], d: f[3], m: f[4], p: f[5], cp: f[6], h: f[7], lat: f[8], lon: f[9], pr: f.slice(10)}));
+    meta.hist = await fetch('historial.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
     indexar(); chips(); frescura(); pintar();
   } catch (e) {
     $('fresco').innerHTML = '<span class="viejo">No se han podido cargar los precios. Reintenta en un momento.</span>';
@@ -298,12 +328,58 @@ function aviso(t) {$('vacio').hidden = false; $('vacio').innerHTML = `<h2>Vaya</
 /* ---------- Pintar ---------- */
 let token = 0;
 const lejos = x => x.t != null ? `${Math.max(1, Math.round(x.t / 60))} min · ${eur(x.dist, 1)} km` : x.dist != null ? `${eur(x.dist, 1)} km` : '';
+const kmRuta = x => x.t != null ? x.dist : x.dist != null ? x.dist * 1.3 : 0;  // sin ruta real: línea recta × 1,3
+const valida = (e, fi) => e.pr[fi] != null && (st.restr || e.tv !== 'R') && (!st.abiertas || abierto(e.h) !== false);
+const litros = () => Math.max(5, Math.min(150, +st.litros || 50)), consumo = () => Math.max(2, Math.min(20, +st.cons || 6));
+function costear(x) {x.desv = 2 * kmRuta(x) * consumo() / 100 * x.p; x.coste = x.p * litros() + x.desv}
+const ESTRELLA = on => `<svg viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8l2.8 5.8 6.4.8-4.7 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3-4.7-4.4 6.4-.8z"/></svg>`;
+
+function tarjeta(x, mejor, sufijo = '') {
+  const e = x.e, a = abierto(e.h), fav = st.favs.includes(e.id);
+  const s = x.p != null ? eur(x.p) : null, extra = mejor != null && x.coste - mejor > 0.005 ? ` · <b class="num">+${eur(x.coste - mejor, 2)} €</b>` : '';
+  return `<li class="est${x.p == null ? ' na' : ''}" data-i="${e.i}" data-k="${sufijo}">
+    <div class="precio num"><span>${s ? `<span class="dot" style="background:${x.col || 'var(--mut)'}"></span>${s.slice(0, -1)}<sup>${s.slice(-1)}</sup>` : '—'}</span><small>${s ? '€/l' : 'no lo vende'}</small></div>
+    <h3>${esc(e.r)}${mejor != null && Math.abs(x.coste - mejor) < 0.005 ? '<span class="top">MEJOR OPCIÓN</span>' : ''}${e.tv === 'R' ? '<span class="socio">Solo socios</span>' : ''}</h3>
+    <p>${esc(e.d)} · ${esc(e.m)}</p>
+    ${x.p != null ? `<div class="coste">Depósito de ${litros()} l: <b class="num">${eur(x.coste, 2)} €</b>${x.desv > 0.005 ? ` <span class="nota">(incl. ${eur(x.desv, 2)} € de ida y vuelta)</span>` : ''}${extra}</div>` : ''}
+    <div class="meta">${lejos(x) ? `<span class="num">${lejos(x)}</span>` : ''}${a === null ? '' : a ? '<span class="ab">Abierta</span>' : '<span class="ce">Cerrada</span>'}<span>${esc(e.h)}</span><a href="${ruta(e)}" target="_blank" rel="noopener">Cómo llegar</a></div>
+    <button class="fav" data-id="${esc(e.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Quitar de favoritas' : 'Añadir a favoritas'}">${ESTRELLA(fav)}</button>
+  </li>`;
+}
+
+function pintarFavs(fi) {
+  const lista = st.favs.map(id => E.find(e => e.id === id)).filter(Boolean);
+  if (!lista.length || fi < 0) {$('favs').hidden = true; return}
+  const c = st.centro;
+  const xs = lista.map(e => {const x = {e, p: e.pr[fi], dist: c ? km(c.lat, c.lon, e.lat, e.lon) : null}; if (x.p != null) costear(x); return x});
+  $('favs').hidden = false;
+  $('favs').innerHTML = `<h2>Tus favoritas · ${esc(FUELS[fi][1])}</h2><ul class="lista">${xs.map(x => tarjeta(x, null, 'f')).join('')}</ul>`;
+}
+
+function tendencia(prov, fi) {
+  const k = FUELS[fi][0], H = meta.hist || {};
+  const serie = Object.keys(H).sort().slice(-30).map(d => [d, H[d]?.[prov]?.[k]]).filter(v => v[1] != null);
+  if (serie.length < 2) return `<div class="tend"><span class="nota">La tendencia de precios en ${esc(prov)} aparecerá cuando haya varios días de historial.</span></div>`;
+  const [dU, vU] = serie.at(-1), lim = new Date(dU); lim.setDate(lim.getDate() - 7);
+  const ref = serie.find(v => new Date(v[0]) >= lim) || serie[0], dias = Math.round((new Date(dU) - new Date(ref[0])) / 864e5) || serie.length - 1;
+  const dif = (vU - ref[1]) * 100, ys = serie.map(v => v[1]), lo = Math.min(...ys), hi = Math.max(...ys), r = hi - lo || 1;
+  const pts = ys.map((y, i) => `${(i / (ys.length - 1) * 110).toFixed(1)},${(30 - (y - lo) / r * 26).toFixed(1)}`).join(' ');
+  const txt = Math.abs(dif) < 0.1 ? 'estable' : `<span class="${dif > 0 ? 'sube' : 'baja'}">${dif > 0 ? 'sube' : 'baja'} ${eur(Math.abs(dif), 1)} cént/l</span>`;
+  return `<div class="tend"><div>Media en ${esc(prov)}: <b class="num">${eur(vU)} €/l</b>, ${txt} en ${dias} días</div>
+    <svg viewBox="0 0 110 34" aria-label="Evolución de los últimos ${serie.length} días"><polyline points="${pts}" fill="none" stroke="${dif > 0.1 ? '#e4002b' : '#1a9850'}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></div>`;
+}
+
 function vacio(titulo, texto) {
   $('resumen').hidden = true; $('lista').innerHTML = ''; $('vacio').hidden = false;
   $('vacio').innerHTML = `<h2>${esc(titulo)}</h2>${texto}`;
 }
+function opcRes() {
+  $('opcRes').textContent = `${litros()} l · ${String(consumo()).replace('.', ',')} l/100 km${st.abiertas ? ' · solo abiertas' : ''}${st.restr ? ' · con socios' : ''}`;
+}
+
 async function pintar(zoom = false) {
   const tk = ++token, fi = FUELS.findIndex(f => f[0] === st.fuel), c = st.centro, modo = st.modo;
+  opcRes(); pintarFavs(fi);
   capa.clearLayers();
   [yo, circulo, zonaPoly].forEach(l => l && l.remove());
   if (c) yo = L.marker([c.lat, c.lon], {icon: L.divIcon({className: '', html: '<div class="yo"></div>', iconSize: [18, 18]}), interactive: false}).addTo(mapa);
@@ -315,13 +391,13 @@ async function pintar(zoom = false) {
 
   let res = [], nota = '';
   if (modo === 'zona') {
-    for (const e of E) if (e.pr[fi] != null && dentro(e.lat, e.lon, st.zona)) res.push({e, p: e.pr[fi], dist: c ? km(c.lat, c.lon, e.lat, e.lon) : null});
+    for (const e of E) if (e.pr[fi] != null && dentro(e.lat, e.lon, st.zona) && valida(e, fi)) res.push({e, p: e.pr[fi], dist: c ? km(c.lat, c.lon, e.lat, e.lon) : null});
     if (zoom) mapa.fitBounds(st.zona, {padding: [20, 20]});
   } else {
     const R = modo === 'km' ? st.radio : st.min * 1.8, near = [];
     for (const e of E) {
       const p = e.pr[fi];
-      if (p == null || Math.abs(e.lat - c.lat) > R / 100 || Math.abs(e.lon - c.lon) > R / 75) continue;
+      if (p == null || Math.abs(e.lat - c.lat) > R / 100 || Math.abs(e.lon - c.lon) > R / 75 || !valida(e, fi)) continue;
       const dist = km(c.lat, c.lon, e.lat, e.lon);
       if (dist <= R) near.push({e, p, dist});
     }
@@ -348,46 +424,48 @@ async function pintar(zoom = false) {
     }
   }
   const donde = modo === 'zona' ? 'dentro de la zona dibujada' : modo === 'km' ? `a menos de ${st.radio} km de ${esc(c.label)}` : `a menos de ${st.min} min en coche de ${esc(c.label)}`;
-  if (!res.length) return vacio('Sin estaciones', `No hay ninguna con ${esc(FUELS[fi][1])} ${donde}. ${modo === 'zona' ? 'Dibuja una zona más amplia' : 'Amplía la búsqueda'} o prueba otro combustible.${nota ? `<p class="nota">${esc(nota)}</p>` : ''}`);
+  const filtros = [st.abiertas && 'desactivar «Solo abiertas»', !st.restr && 'incluir las de venta solo a socios'].filter(Boolean);
+  if (!res.length) return vacio('Sin estaciones', `No hay ninguna con ${esc(FUELS[fi][1])} ${donde}. ${modo === 'zona' ? 'Dibuja una zona más amplia' : 'Amplía la búsqueda'}, prueba otro combustible${filtros.length ? ' o, en Opciones, ' + filtros.join(' o ') : ''}.${nota ? `<p class="nota">${esc(nota)}</p>` : ''}`);
 
-  const ps = res.map(x => x.p), min = Math.min(...ps), max = Math.max(...ps), media = ps.reduce((a, b) => a + b) / ps.length;
-  const rng = max - min || 1;
+  res.forEach(costear);
+  const ps = res.map(x => x.p), min = Math.min(...ps), max = Math.max(...ps), rng = max - min || 1;
   res.forEach(x => x.col = color((x.p - min) / rng));
   const cerca = x => x.t ?? x.dist ?? 0;
-  const porPrecio = [...res].sort((a, b) => a.p - b.p || cerca(a) - cerca(b));
-  const podio = new Set(porPrecio.slice(0, 3).map(x => x.e));
-  const lista = st.orden === 'precio' ? porPrecio : [...res].sort((a, b) => cerca(a) - cerca(b));
+  const porCoste = [...res].sort((a, b) => a.coste - b.coste || cerca(a) - cerca(b));
+  const mejor = porCoste[0], mediaC = res.reduce((s, x) => s + x.coste, 0) / res.length;
+  const cercana = c ? [...res].sort((a, b) => cerca(a) - cerca(b))[0] : null;
+  const podio = new Set(porCoste.slice(0, 3).map(x => x.e));
+  const lista = st.orden === 'coste' ? porCoste : st.orden === 'precio' ? [...res].sort((a, b) => a.p - b.p || a.coste - b.coste) : [...res].sort((a, b) => cerca(a) - cerca(b));
 
-  [...res].sort((a, b) => b.p - a.p).forEach(x => {
+  [...res].sort((a, b) => b.coste - a.coste).forEach(x => {
     const m = L.circleMarker([x.e.lat, x.e.lon], {radius: podio.has(x.e) ? 10 : 7, color: '#fff', weight: 1.5, fillColor: x.col, fillOpacity: .95})
-      .bindPopup(`<b>${esc(x.e.r)}</b><br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br><a href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a>`)
+      .bindPopup(`<b>${esc(x.e.r)}</b>${x.e.tv === 'R' ? ' (solo socios)' : ''}<br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br>Depósito: ${eur(x.coste, 2)} €<br><a href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a>`)
       .on('click', () => {st.sel = x.e; marcar()});
     m._est = x.e; m.addTo(capa);
   });
 
-  const l = Math.max(5, Math.min(150, +st.litros || 50));
+  const provs = {}; res.forEach(x => provs[x.e.p] = (provs[x.e.p] || 0) + 1);
+  const prov = Object.entries(provs).sort((a, b) => b[1] - a[1])[0][0];
+  const notaDist = !c ? 'Marca tu punto de salida (Cerca de mí o toca el mapa) para sumar el coste del desvío.'
+    : modo !== 'tiempo' || nota ? 'Desvío estimado con la distancia en línea recta × 1,3.' : 'Desvío y tiempos por carretera sin tráfico (OpenStreetMap · OSRM).';
   $('resumen').hidden = false;
   $('resumen').innerHTML = `
     <div class="grande"><b class="num">${res.length}</b> estaciones con ${esc(FUELS[fi][1])} ${donde}</div>
-    <div>Llenando ${l} l en la más barata ahorras <span class="ahorro num">${eur((media - min) * l, 2)} €</span> frente a la media y <span class="ahorro num">${eur((max - min) * l, 2)} €</span> frente a la más cara.</div>
+    <div>Mejor opción contando el desvío: <b>${esc(mejor.e.r)}</b> (${esc(mejor.e.m)}), <b class="num">${eur(mejor.coste, 2)} €</b> por ${litros()} l.
+      Ahorras <span class="ahorro num">${eur(mediaC - mejor.coste, 2)} €</span> frente a la media${cercana && cercana !== mejor ? ` y <span class="ahorro num">${eur(Math.max(0, cercana.coste - mejor.coste), 2)} €</span> frente a la más cercana` : ''}.</div>
     <div class="leyenda"><span class="num">${eur(min)}</span><i></i><span class="num">${eur(max)} €/l</span></div>
-    ${modo === 'tiempo' && !nota ? '<div class="nota">Tiempos estimados por carretera sin tráfico (OpenStreetMap · OSRM).</div>' : ''}${nota ? `<div class="nota">${esc(nota)}</div>` : ''}`;
+    <div class="nota">${esc(notaDist)}${nota ? ' ' + esc(nota) : ''}</div>
+    ${tendencia(prov, fi)}`;
 
-  $('lista').innerHTML = lista.slice(0, st.max).map(x => {
-    const a = abierto(x.e.h), dif = (x.p - min) * l, s = eur(x.p);
-    return `<li class="est" data-i="${x.e.i}">
-      <div class="precio num"><span><span class="dot" style="background:${x.col}"></span>${s.slice(0, -1)}<sup>${s.slice(-1)}</sup></span><small>€/l${dif > 0.005 ? ` · +${eur(dif, 2)} €` : ''}</small></div>
-      <h3>${esc(x.e.r)}${x.p === min ? '<span class="top">MÁS BARATA</span>' : ''}</h3>
-      <p>${esc(x.e.d)} · ${esc(x.e.m)}</p>
-      <div class="meta">${lejos(x) ? `<span class="num">${lejos(x)}</span>` : ''}${a === null ? '' : a ? '<span class="ab">Abierta</span>' : '<span class="ce">Cerrada</span>'}<span>${esc(x.e.h)}</span><a href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a></div>
-    </li>`;
-  }).join('') + (lista.length > st.max ? `<li><button class="btn mas" id="mas">Ver ${Math.min(30, lista.length - st.max)} más (${lista.length - st.max} restantes)</button></li>` : '');
+  $('lista').innerHTML = `<li><h2 class="res-h">${st.orden === 'coste' ? 'Ordenadas por coste real' : st.orden === 'precio' ? 'Ordenadas por precio' : 'Ordenadas por cercanía'}</h2></li>`
+    + lista.slice(0, st.max).map(x => tarjeta(x, mejor.coste)).join('')
+    + (lista.length > st.max ? `<li><button class="btn mas" id="mas">Ver ${Math.min(30, lista.length - st.max)} más (${lista.length - st.max} restantes)</button></li>` : '');
   marcar();
 }
 const ruta = e => `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`;
 function marcar() {
-  document.querySelectorAll('.est').forEach(li => li.classList.toggle('act', E[li.dataset.i] === st.sel));
-  const li = document.querySelector('.est.act');
+  document.querySelectorAll('#lista .est').forEach(li => li.classList.toggle('act', E[li.dataset.i] === st.sel));
+  const li = document.querySelector('#lista .est.act');
   if (li) li.scrollIntoView({block: 'nearest', behavior: 'smooth'});
 }
 
@@ -435,9 +513,27 @@ $('min').addEventListener('change', e => {st.min = +e.target.value; store.set('m
 $('dib').addEventListener('click', empezarDibujo);
 $('borrar').addEventListener('click', () => {if (dib.on) acabarDibujo(false); st.zona = null; store.set('zona', null); modos(); pintar()});
 $('radio').addEventListener('change', e => {st.radio = +e.target.value; store.set('radio', st.radio); st.max = 30; pintar(true)});
-$('orden').addEventListener('change', e => {st.orden = e.target.value; store.set('orden', st.orden); pintar()});
+$('orden').addEventListener('change', e => {st.orden = e.target.value; store.set('orden2', st.orden); pintar()});
 $('litros').addEventListener('change', e => {st.litros = +e.target.value; store.set('litros', st.litros); pintar()});
+$('cons').value = st.cons; $('abiertas').checked = st.abiertas; $('restr').checked = st.restr;
+$('cons').addEventListener('change', e => {st.cons = +e.target.value; store.set('cons', st.cons); pintar()});
+$('abiertas').addEventListener('change', e => {st.abiertas = e.target.checked; store.set('abiertas', st.abiertas); st.max = 30; pintar()});
+$('restr').addEventListener('change', e => {st.restr = e.target.checked; store.set('restr', st.restr); st.max = 30; pintar()});
+function alternarFav(id) {
+  st.favs = st.favs.includes(id) ? st.favs.filter(f => f !== id) : [...st.favs, id];
+  store.set('favs', st.favs);
+  document.querySelectorAll(`.fav[data-id="${CSS.escape(id)}"]`).forEach(b => {const on = st.favs.includes(id); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Quitar de favoritas' : 'Añadir a favoritas'); b.innerHTML = ESTRELLA(on)});
+  pintarFavs(FUELS.findIndex(f => f[0] === st.fuel));
+}
+$('favs').addEventListener('click', e => {
+  const b = e.target.closest('.fav'); if (b) return alternarFav(b.dataset.id);
+  if (e.target.closest('a')) return;
+  const li = e.target.closest('.est'); if (!li) return;
+  const est = E[li.dataset.i]; mapa.setView([est.lat, est.lon], 15);
+  if (innerWidth < 900) scrollTo({top: 0, behavior: 'smooth'});
+});
 $('lista').addEventListener('click', e => {
+  const fb = e.target.closest('.fav'); if (fb) return alternarFav(fb.dataset.id);
   if (e.target.closest('a')) return;
   if (e.target.id === 'mas') {st.max += 30; pintar(); return}
   const li = e.target.closest('.est'); if (!li) return;

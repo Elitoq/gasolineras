@@ -10,7 +10,8 @@ Web para encontrar la gasolinera más barata cerca de ti, con los precios oficia
 | Fichero | Qué hace |
 |---|---|
 | `index.html` | La web completa: buscador, mapa (Leaflet + OpenStreetMap) y lista |
-| `build.py` | Descarga la API y genera `data.json` compacto (solo librería estándar) |
+| `build.py` | Descarga la API, genera `data.json` y actualiza `historial.json` (solo librería estándar) |
+| `historial.json` | Precio medio diario por provincia y combustible (lo actualiza la Action) |
 | `.github/workflows/actualizar.yml` | Ejecuta `build.py` cada 30 min y publica en GitHub Pages |
 
 ## Publicarla (unos 5 minutos)
@@ -30,6 +31,6 @@ Web para encontrar la gasolinera más barata cerca de ti, con los precios oficia
 
 ## Mantenimiento
 
-- GitHub **desactiva los workflows programados tras 60 días sin actividad** en el repositorio y te avisa por email. Para reactivarlo basta con hacer cualquier commit o pulsar *Enable workflow* en Actions.
+- La Action guarda el historial una vez al día con un commit, lo que también mantiene el repositorio activo (GitHub pausa los workflows programados tras 60 días sin actividad).
 - Si una ejecución falla (la API del Ministerio a veces tarda o se cae), la web sigue mostrando los últimos datos publicados, y la página indica en rojo cuándo los datos tienen más de 3 horas.
 - Probar en local: `python build.py && cp index.html _site/ && python -m http.server -d _site`. Después abre `http://localhost:8000`.
