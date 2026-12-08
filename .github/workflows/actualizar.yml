@@ -2,7 +2,7 @@ name: Actualizar precios y publicar
 
 on:
   schedule:
-    - cron: '*/30 * * * *'   # cada 30 minutos (GitHub puede retrasarlo unos minutos)
+    - cron: '7,37 * * * *'   # cada 30 min, evitando las horas en punto (GitHub retrasa esas)
   workflow_dispatch:          # botón "Run workflow" para actualizar a mano
   push:
     branches: [main]
@@ -11,18 +11,15 @@ permissions:
   contents: write   # para guardar historial.json una vez al día
   pages: write
   id-token: write
-  actions: read     # deploy-pages lo necesita para localizar el artefacto
+  actions: read
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  publicar:
+  construir:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.despliegue.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
       - name: Descargar precios
@@ -42,5 +39,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+
+  publicar:
+    needs: construir
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
       - id: despliegue
         uses: actions/deploy-pages@v4
