@@ -383,7 +383,7 @@ function gps() {
 function aviso(t) {$('vacio').hidden = false; $('vacio').innerHTML = `<h2>Vaya</h2>${esc(t)}`}
 
 /* ---------- Pintar ---------- */
-let token = 0;
+let token = 0, mejorE = null;
 const lejos = x => x.t != null ? `${Math.max(1, Math.round(x.t / 60))} min · ${eur(x.dist, 1)} km` : x.dist != null ? `${eur(x.dist, 1)} km` : '';
 const kmRuta = x => x.t != null ? x.dist : x.dist != null ? x.dist * 1.3 : 0;  // sin ruta real: línea recta × 1,3
 const valida = (e, fi) => e.pr[fi] != null && (st.restr || e.tv !== 'R') && (!st.abiertas || abierto(e.h) !== false);
@@ -396,7 +396,7 @@ function tarjeta(x, mejor, sufijo = '') {
   const s = x.p != null ? eur(x.p) : null, extra = mejor != null && x.coste - mejor > 0.005 ? ` · <b class="num">+${eur(x.coste - mejor, 2)} €</b>` : '';
   return `<li class="est${x.p == null ? ' na' : ''}" data-i="${e.i}" data-k="${sufijo}">
     <div class="precio num"><span>${s ? `<span class="dot" style="background:${x.col || 'var(--mut)'}"></span>${s.slice(0, -1)}<sup>${s.slice(-1)}</sup>` : '—'}</span><small>${s ? '€/l' : 'no lo vende'}</small></div>
-    <h3>${esc(e.r)}${mejor != null && Math.abs(x.coste - mejor) < 0.005 ? '<span class="top">MEJOR OPCIÓN</span>' : ''}${e.tv === 'R' ? '<span class="socio">Solo socios</span>' : ''}</h3>
+    <h3>${esc(e.r)}${mejor != null && x.e === mejorE ? '<span class="top">MEJOR OPCIÓN</span>' : ''}${e.tv === 'R' ? '<span class="socio">Solo socios</span>' : ''}</h3>
     <p>${esc(e.d)} · ${esc(e.m)}</p>
     ${x.p != null ? `<div class="coste">Depósito de ${litros()} l: <b class="num">${eur(x.coste, 2)} €</b>${x.desv > 0.005 ? ` <span class="nota">(incl. ${eur(x.desv, 2)} € de ida y vuelta)</span>` : ''}${extra}</div>` : ''}
     <div class="meta">${lejos(x) ? `<span class="num">${lejos(x)}</span>` : ''}${a === null ? '' : a ? '<span class="ab">Abierta</span>' : '<span class="ce">Cerrada</span>'}<span>${esc(e.h)}</span><a href="${ruta(e)}" target="_blank" rel="noopener">Cómo llegar</a></div>
@@ -491,9 +491,9 @@ async function pintar(zoom = false) {
   res.forEach(x => x.col = color((x.p - min) / rng));
   const cerca = x => x.t ?? x.dist ?? 0;
   const porCoste = [...res].sort((a, b) => a.coste - b.coste || cerca(a) - cerca(b));
-  const mejor = porCoste[0], mediaC = res.reduce((s, x) => s + x.coste, 0) / res.length;
+  const mejor = porCoste.find(x => abierto(x.e.h) !== false) || porCoste[0], cerradaMejor = porCoste[0] !== mejor ? porCoste[0] : null, mediaC = res.reduce((s, x) => s + x.coste, 0) / res.length;
   const cercana = c ? [...res].sort((a, b) => cerca(a) - cerca(b))[0] : null;
-  const podio = new Set(porCoste.slice(0, 3).map(x => x.e));
+  const podio = new Set(porCoste.slice(0, 3).map(x => x.e)); mejorE = mejor.e;
   const lista = st.orden === 'coste' ? porCoste : st.orden === 'precio' ? [...res].sort((a, b) => a.p - b.p || a.coste - b.coste) : [...res].sort((a, b) => cerca(a) - cerca(b));
 
   [...res].sort((a, b) => b.coste - a.coste).forEach(x => {
@@ -511,10 +511,11 @@ async function pintar(zoom = false) {
   $('resumen').innerHTML = `
     <div class="grande"><b class="num">${res.length}</b> estaciones con ${esc(FUELS[fi][1])} ${donde}</div>
     <div class="hero" data-i="${mejor.e.i}">
-      <div class="hl">MEJOR OPCIÓN CONTANDO EL DESVÍO</div>
+      <div class="hl">MEJOR OPCIÓN ABIERTA, CONTANDO EL DESVÍO</div>
       <div class="hrow"><div class="hp num">${eur(mejor.p).slice(0, -1)}<sup>${eur(mejor.p).slice(-1)}</sup></div>
         <div><div class="hn">${esc(mejor.e.r)}</div><div class="hs">${esc(mejor.e.m)}${lejos(mejor) ? ' · ' + lejos(mejor) : ''}${(() => {const a = abierto(mejor.e.h); return a === null ? '' : a ? ' · <span class="ab">Abierta</span>' : ' · <span class="ce">Cerrada</span>'})()}</div></div></div>
       <div>Depósito de ${litros()} l: <b class="num">${eur(mejor.coste, 2)} €</b>. Ahorras <span class="ahorro num">${eur(mediaC - mejor.coste, 2)} €</span> frente a la media${cercana && cercana !== mejor ? ` y <span class="ahorro num">${eur(Math.max(0, cercana.coste - mejor.coste), 2)} €</span> frente a la más cercana` : ''}.</div>
+      ${cerradaMejor ? `<div class="nota">${esc(cerradaMejor.e.r)} (${esc(cerradaMejor.e.m)}) sale ${eur(mejor.coste - cerradaMejor.coste, 2)} € más barata, pero ahora está cerrada.</div>` : ''}
       <a class="btn rojo" href="${ruta(mejor.e)}" target="_blank" rel="noopener">Cómo llegar</a>
     </div>
     <div class="leyenda"><span class="num">${eur(min)}</span><i></i><span class="num">${eur(max)} €/l</span></div>
