@@ -11,6 +11,7 @@ permissions:
   contents: write   # para guardar historial.json una vez al día
   pages: write
   id-token: write
+  actions: read     # deploy-pages lo necesita para localizar el artefacto
 
 concurrency:
   group: pages
