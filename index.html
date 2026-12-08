@@ -2,11 +2,16 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gasolineras baratas</title>
 <meta name="description" content="Encuentra la gasolinera más barata cerca de ti con los precios oficiales del Ministerio, actualizados cada 30 minutos.">
 <meta name="theme-color" content="#e4002b">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Gasolineras">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4002b'/%3E%3Ctext x='16' y='23' font-family='Arial' font-weight='900' font-size='17' fill='white' text-anchor='middle'%3E€%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
@@ -80,10 +85,12 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
   <div class="buscar">
     <input id="q" type="search" placeholder="Municipio o código postal" autocomplete="off" aria-label="Buscar municipio o código postal">
     <button class="btn rojo" id="gps" aria-label="Usar mi ubicación">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Cerca de mí</button>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Cerca de mí</span></button>
     <ul class="sug" id="sug" role="listbox"></ul>
   </div>
   <div class="chips" id="chips" role="group" aria-label="Combustible"></div>
+  <button class="filtros" id="filtros" aria-expanded="false" aria-controls="ajustes"><span id="filtrosTxt"></span><b>Ajustes</b></button>
+  <div class="ajustes" id="ajustes">
   <div class="modos" id="modos" role="group" aria-label="Modo de búsqueda">
     <button data-m="tiempo">Tiempo en coche</button><button data-m="km">Radio en km</button><button data-m="zona">Zona dibujada</button>
   </div>
@@ -103,7 +110,11 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
       <label class="chk"><input type="checkbox" id="abiertas"> Solo abiertas ahora</label>
       <label class="chk"><input type="checkbox" id="restr"> Incluir venta solo a socios</label>
     </div>
+    <div class="fila">
+      <label>Navegar con <select id="nav"><option value="google">Google Maps</option><option value="apple">Apple Maps</option><option value="waze">Waze</option></select></label>
+    </div>
   </details>
+  </div>
 </div>
 
 <style>
@@ -163,7 +174,51 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
 </style>
 <div id="mapa" role="region" aria-label="Mapa de gasolineras"></div>
 </div>
+<button class="vista" id="vista" aria-label="Ver mapa"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Mapa</span></button>
 
+<style>
+/* ---------- Móvil primero: lista y mapa a pantalla completa ---------- */
+.filtros,.vista{display:none}
+.ajustes{display:grid;gap:10px}
+.btn.solo-movil{display:none}
+.hero{display:grid;gap:8px;padding:14px;border:2px solid var(--ink);border-radius:14px;margin-bottom:6px}
+.hero .hl{font-size:13px;font-weight:800;color:var(--red);font-stretch:112%}
+.hero .hrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
+.hero .hp{font-size:44px;line-height:1}.hero .hp sup{font-size:22px}
+.hero .hn{font-size:19px;font-weight:800;line-height:1.2}.hero .hs{color:var(--mut);font-size:14px}
+.hero .btn{justify-content:center;text-decoration:none;font-size:17px}
+.leaflet-popup-content .ir{display:inline-block;margin-top:6px;background:#e4002b;color:#fff!important;padding:8px 12px;border-radius:8px;font-weight:700;text-decoration:none}
+@media(max-width:899px){
+  html{-webkit-text-size-adjust:100%}
+  body{-webkit-tap-highlight-color:transparent}
+  header{padding:calc(env(safe-area-inset-top) + 10px) 16px 4px;border-top-width:4px}
+  h1{font-size:22px}.fresco{font-size:13px;margin-top:2px}
+  .ctrl{padding:6px 12px 10px;gap:8px;padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));box-shadow:0 4px 12px #0000000d}
+  .buscar input,.btn{height:46px}
+  .chips button{height:38px;padding:0 13px;font-size:14px}
+  .filtros{display:flex;align-items:center;justify-content:space-between;gap:10px;height:42px;border:1.5px solid var(--line);border-radius:10px;background:var(--soft);padding:0 12px;font-size:14px;cursor:pointer;text-align:start}
+  .filtros span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .filtros b{flex:none;display:flex;align-items:center;gap:6px}
+  .filtros b::after{content:'';width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+  .filtros[aria-expanded=true] b::after{transform:rotate(-135deg)}
+  .ajustes{display:none}.ajustes.on{display:grid;gap:10px}
+  .fila select,.fila input{height:44px}
+  .resumen{padding:12px}
+  .est{grid-template-columns:96px minmax(0,1fr);padding:14px 12px;gap:3px 12px}
+  .precio{font-size:28px}.precio sup{font-size:15px}
+  .meta a{display:inline-flex;align-items:center;min-height:36px}
+  .lista,.favs{padding-bottom:0}.pie{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  #mapa{display:none}
+  [data-vista=mapa]{overflow:hidden}
+  [data-vista=mapa] #mapa{display:block;position:fixed!important;left:0;right:0;bottom:0;top:var(--top,160px);height:auto!important;min-height:0;z-index:400}
+  .vista{display:inline-flex;align-items:center;gap:8px;position:fixed;z-index:1100;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));height:50px;padding:0 22px;border:0;border-radius:25px;background:var(--ink);color:var(--bg);font-weight:800;font-size:16px;box-shadow:0 6px 20px #0005;cursor:pointer}
+  [data-dib] .vista{display:none}
+  .btn.solo-movil{display:inline-flex}
+  .dibujo{bottom:calc(24px + env(safe-area-inset-bottom))}
+  .leaflet-popup-content{font-size:15px}
+  .leaflet-control-zoom{display:none}
+}
+</style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
@@ -175,7 +230,7 @@ const store = {get(k, d){try{const v = localStorage.getItem('gas.' + k); return 
 
 let E = [], FUELS = [], lugares = [], meta = {};
 const st = {fuel: store.get('fuel', 'g95'), radio: store.get('radio', 10), orden: store.get('orden2', 'coste'), cons: store.get('cons', 6), abiertas: store.get('abiertas', false),
-            restr: store.get('restr', false), favs: store.get('favs', []),
+            restr: store.get('restr', false), favs: store.get('favs', []), nav: store.get('nav', /iPhone|iPad/.test(navigator.userAgent) ? 'apple' : 'google'),
             litros: store.get('litros', 50), centro: store.get('centro', null), max: 30, sel: null,
             modo: store.get('modo', 'tiempo'), min: store.get('min', 10), zona: store.get('zona', null)};
 
@@ -204,7 +259,7 @@ function empezarDibujo() {
   dib.on = true; dib.pts = []; dib.capa.clearLayers(); barra.hidden = false; textoDibujo();
   mapa.doubleClickZoom.disable(); mapa.getContainer().style.cursor = 'crosshair';
   if (zonaPoly) zonaPoly.remove();
-  if (innerWidth < 900) scrollTo({top: 0, behavior: 'smooth'});
+  document.body.dataset.dib = 1; setVista('mapa');
 }
 function añadirVertice(ll) {
   dib.pts.push([ll.lat, ll.lng]); dib.capa.clearLayers();
@@ -216,7 +271,9 @@ function acabarDibujo(ok) {
   dib.on = false; barra.hidden = true; dib.capa.clearLayers();
   mapa.doubleClickZoom.enable(); mapa.getContainer().style.cursor = '';
   if (ok && dib.pts.length >= 3) {st.zona = dib.pts; store.set('zona', st.zona); st.max = 30}
+  delete document.body.dataset.dib;
   modos(); pintar(ok);
+  if (ok && movil()) setVista('lista');
 }
 $('dok').addEventListener('click', () => acabarDibujo(true));
 $('dno').addEventListener('click', () => acabarDibujo(false));
@@ -374,6 +431,8 @@ function vacio(titulo, texto) {
   $('vacio').innerHTML = `<h2>${esc(titulo)}</h2>${texto}`;
 }
 function opcRes() {
+  const m = st.modo === 'tiempo' ? `${st.min} min en coche` : st.modo === 'km' ? `${st.radio} km a la redonda` : 'Zona dibujada';
+  $('filtrosTxt').textContent = `${m} · ${{coste: 'coste real', precio: 'precio', dist: 'cercanía'}[st.orden]} · ${litros()} l`;
   $('opcRes').textContent = `${litros()} l · ${String(consumo()).replace('.', ',')} l/100 km${st.abiertas ? ' · solo abiertas' : ''}${st.restr ? ' · con socios' : ''}`;
 }
 
@@ -385,8 +444,8 @@ async function pintar(zoom = false) {
   if (c) yo = L.marker([c.lat, c.lon], {icon: L.divIcon({className: '', html: '<div class="yo"></div>', iconSize: [18, 18]}), interactive: false}).addTo(mapa);
   if (modo === 'zona' && st.zona && !dib.on) zonaPoly = L.polygon(st.zona, {color: '#e4002b', weight: 2, dashArray: '6 6', fillOpacity: .06, interactive: false}).addTo(mapa);
   if (fi < 0) return;
-  if (modo === 'zona' && !st.zona) return vacio('Dibuja una zona para comparar', 'Pulsa <b>Dibujar zona</b> y toca el mapa para marcar sus vértices. Solo se compararán las gasolineras de dentro.');
-  if (modo !== 'zona' && !c) return vacio('¿Dónde vas a repostar?', 'Pulsa <b>Cerca de mí</b>, busca un municipio o código postal, o toca el mapa en el lugar que quieras.');
+  if (modo === 'zona' && !st.zona) return vacio('Dibuja una zona para comparar', 'Pulsa <b>Dibujar zona</b> y toca el mapa para marcar sus vértices. Solo se compararán las gasolineras de dentro.<p><button class="btn rojo" data-dibujar>Dibujar zona</button></p>');
+  if (modo !== 'zona' && !c) return vacio('¿Dónde vas a repostar?', 'Pulsa <b>Cerca de mí</b>, busca un municipio o código postal, o toca el mapa en el lugar que quieras.<p><button class="btn sec solo-movil" data-ver-mapa>Abrir el mapa</button></p>');
   $('vacio').hidden = true;
 
   let res = [], nota = '';
@@ -439,7 +498,7 @@ async function pintar(zoom = false) {
 
   [...res].sort((a, b) => b.coste - a.coste).forEach(x => {
     const m = L.circleMarker([x.e.lat, x.e.lon], {radius: podio.has(x.e) ? 10 : 7, color: '#fff', weight: 1.5, fillColor: x.col, fillOpacity: .95})
-      .bindPopup(`<b>${esc(x.e.r)}</b>${x.e.tv === 'R' ? ' (solo socios)' : ''}<br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br>Depósito: ${eur(x.coste, 2)} €<br><a href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a>`)
+      .bindPopup(`<b>${esc(x.e.r)}</b>${x.e.tv === 'R' ? ' (solo socios)' : ''}<br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br>Depósito: ${eur(x.coste, 2)} €<br><a class="ir" href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a>`)
       .on('click', () => {st.sel = x.e; marcar()});
     m._est = x.e; m.addTo(capa);
   });
@@ -451,8 +510,13 @@ async function pintar(zoom = false) {
   $('resumen').hidden = false;
   $('resumen').innerHTML = `
     <div class="grande"><b class="num">${res.length}</b> estaciones con ${esc(FUELS[fi][1])} ${donde}</div>
-    <div>Mejor opción contando el desvío: <b>${esc(mejor.e.r)}</b> (${esc(mejor.e.m)}), <b class="num">${eur(mejor.coste, 2)} €</b> por ${litros()} l.
-      Ahorras <span class="ahorro num">${eur(mediaC - mejor.coste, 2)} €</span> frente a la media${cercana && cercana !== mejor ? ` y <span class="ahorro num">${eur(Math.max(0, cercana.coste - mejor.coste), 2)} €</span> frente a la más cercana` : ''}.</div>
+    <div class="hero" data-i="${mejor.e.i}">
+      <div class="hl">MEJOR OPCIÓN CONTANDO EL DESVÍO</div>
+      <div class="hrow"><div class="hp num">${eur(mejor.p).slice(0, -1)}<sup>${eur(mejor.p).slice(-1)}</sup></div>
+        <div><div class="hn">${esc(mejor.e.r)}</div><div class="hs">${esc(mejor.e.m)}${lejos(mejor) ? ' · ' + lejos(mejor) : ''}${(() => {const a = abierto(mejor.e.h); return a === null ? '' : a ? ' · <span class="ab">Abierta</span>' : ' · <span class="ce">Cerrada</span>'})()}</div></div></div>
+      <div>Depósito de ${litros()} l: <b class="num">${eur(mejor.coste, 2)} €</b>. Ahorras <span class="ahorro num">${eur(mediaC - mejor.coste, 2)} €</span> frente a la media${cercana && cercana !== mejor ? ` y <span class="ahorro num">${eur(Math.max(0, cercana.coste - mejor.coste), 2)} €</span> frente a la más cercana` : ''}.</div>
+      <a class="btn rojo" href="${ruta(mejor.e)}" target="_blank" rel="noopener">Cómo llegar</a>
+    </div>
     <div class="leyenda"><span class="num">${eur(min)}</span><i></i><span class="num">${eur(max)} €/l</span></div>
     <div class="nota">${esc(notaDist)}${nota ? ' ' + esc(nota) : ''}</div>
     ${tendencia(prov, fi)}`;
@@ -462,7 +526,7 @@ async function pintar(zoom = false) {
     + (lista.length > st.max ? `<li><button class="btn mas" id="mas">Ver ${Math.min(30, lista.length - st.max)} más (${lista.length - st.max} restantes)</button></li>` : '');
   marcar();
 }
-const ruta = e => `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`;
+const ruta = e => ({apple: `https://maps.apple.com/?daddr=${e.lat},${e.lon}&dirflg=d`, waze: `https://waze.com/ul?ll=${e.lat},${e.lon}&navigate=yes`}[st.nav] || `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`);
 function marcar() {
   document.querySelectorAll('#lista .est').forEach(li => li.classList.toggle('act', E[li.dataset.i] === st.sel));
   const li = document.querySelector('#lista .est.act');
@@ -529,18 +593,58 @@ $('favs').addEventListener('click', e => {
   const b = e.target.closest('.fav'); if (b) return alternarFav(b.dataset.id);
   if (e.target.closest('a')) return;
   const li = e.target.closest('.est'); if (!li) return;
-  const est = E[li.dataset.i]; mapa.setView([est.lat, est.lon], 15);
-  if (innerWidth < 900) scrollTo({top: 0, behavior: 'smooth'});
+  verEnMapa(E[li.dataset.i]);
 });
 $('lista').addEventListener('click', e => {
   const fb = e.target.closest('.fav'); if (fb) return alternarFav(fb.dataset.id);
   if (e.target.closest('a')) return;
   if (e.target.id === 'mas') {st.max += 30; pintar(); return}
   const li = e.target.closest('.est'); if (!li) return;
-  st.sel = E[li.dataset.i]; marcar();
-  if (innerWidth < 900) scrollTo({top: 0, behavior: 'smooth'});
-  capa.eachLayer(m => {if (m._est === st.sel) {mapa.setView(m.getLatLng(), Math.max(mapa.getZoom(), 14)); m.openPopup()}});
+  st.sel = E[li.dataset.i]; marcar(); verEnMapa(st.sel);
 });
+
+/* ---------- Vista móvil: lista / mapa ---------- */
+const movil = () => innerWidth < 900;
+function ajustarMapa() {
+  if (movil() && document.body.dataset.vista === 'mapa') document.documentElement.style.setProperty('--top', document.querySelector('.ctrl').getBoundingClientRect().bottom + 'px');
+  mapa.invalidateSize();
+}
+function encuadrar() {
+  const pts = []; capa.eachLayer(m => pts.push(m.getLatLng())); if (st.centro) pts.push([st.centro.lat, st.centro.lon]);
+  if (st.modo === 'zona' && st.zona) mapa.fitBounds(st.zona, {padding: [20, 20]}); else if (pts.length) mapa.fitBounds(L.latLngBounds(pts), {padding: [24, 24], maxZoom: 15});
+}
+function setVista(v, centrar = true) {
+  if (!movil()) return;
+  const antes = document.body.dataset.vista || 'lista';
+  if (v === 'mapa' && antes !== 'mapa') {st.scroll = scrollY; scrollTo(0, document.querySelector('header').offsetHeight)}
+  document.body.dataset.vista = v;
+  $('vista').querySelector('span').textContent = v === 'mapa' ? 'Lista' : 'Mapa';
+  $('vista').setAttribute('aria-label', v === 'mapa' ? 'Ver lista' : 'Ver mapa');
+  ajustarMapa();
+  if (v === 'mapa' && antes !== 'mapa' && centrar) encuadrar();
+  if (v === 'lista' && antes === 'mapa') scrollTo(0, st.scroll || 0);
+}
+function verEnMapa(est) {
+  setVista('mapa', false);
+  setTimeout(() => {
+    ajustarMapa();
+    let hecho = false;
+    capa.eachLayer(m => {if (m._est === est) {mapa.setView(m.getLatLng(), Math.max(mapa.getZoom(), 14)); m.openPopup(); hecho = true}});
+    if (!hecho) mapa.setView([est.lat, est.lon], 15);
+  }, 60);
+}
+$('vista').addEventListener('click', () => setVista(document.body.dataset.vista === 'mapa' ? 'lista' : 'mapa'));
+new ResizeObserver(ajustarMapa).observe(document.querySelector('.ctrl'));
+addEventListener('resize', () => {if (!movil()) delete document.body.dataset.vista; ajustarMapa()});
+$('filtros').addEventListener('click', () => {const on = $('ajustes').classList.toggle('on'); $('filtros').setAttribute('aria-expanded', on)});
+$('resumen').addEventListener('click', e => {const h = e.target.closest('.hero'); if (h && !e.target.closest('a')) verEnMapa(E[h.dataset.i])});
+$('vacio').addEventListener('click', e => {
+  if (e.target.closest('[data-ver-mapa]')) setVista('mapa');
+  if (e.target.closest('[data-dibujar]')) empezarDibujo();
+});
+$('nav').value = st.nav;
+$('nav').addEventListener('change', e => {st.nav = e.target.value; store.set('nav', st.nav); pintar()});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ---------- Arranque y refresco ---------- */
 cargar().then(() => {

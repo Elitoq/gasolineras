@@ -12,6 +12,7 @@ Web para encontrar la gasolinera más barata cerca de ti, con los precios oficia
 | `index.html` | La web completa: buscador, mapa (Leaflet + OpenStreetMap) y lista |
 | `build.py` | Descarga la API, genera `data.json` y actualiza `historial.json` (solo librería estándar) |
 | `historial.json` | Precio medio diario por provincia y combustible (lo actualiza la Action) |
+| `sw.js`, `manifest.webmanifest`, `icon-*.png` | Instalación como app en el móvil y funcionamiento con mala cobertura |
 | `.github/workflows/actualizar.yml` | Ejecuta `build.py` cada 30 min y publica en GitHub Pages |
 
 ## Publicarla (unos 5 minutos)
