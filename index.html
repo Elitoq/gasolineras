@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gasolineras baratas</title>
+<meta name="description" content="Encuentra la gasolinera más barata cerca de ti con los precios oficiales del Ministerio, actualizados cada 30 minutos.">
+<meta name="theme-color" content="#e4002b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4002b'/%3E%3Ctext x='16' y='23' font-family='Arial' font-weight='900' font-size='17' fill='white' text-anchor='middle'%3E€%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: herramienta rápida y seria, para decidir en 5 segundos en la calle
+   IDEA: el tótem de precios de la gasolinera convertido en horario suizo
+   PICTURE: mapa con puntos verde→rojo y una lista con precios enormes colgando a la izquierda
+   COLOUR and TYPE: blanco, negro, rojo señal #e4002b, un gris; Archivo ancha 800 para cifras
+   LAYOUT: móvil: buscador, mapa, lista. Escritorio: lista a la izquierda, mapa fijo a la derecha */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--soft:light-dark(#f4f4f4,#1a1a1a);--red:#e4002b;--ok:light-dark(#0a7a3d,#4cc985)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.num{font-stretch:112%;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.app{grid-template-columns:460px minmax(0,1fr);height:100vh}.panel{overflow-y:auto;height:100vh}#mapa{height:100vh!important;order:2}}
+
+header{border-top:6px solid var(--red);padding:16px 16px 12px}
+h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;letter-spacing:-.01em}
+.fresco{margin:4px 0 0;color:var(--mut);font-size:14px}
+.fresco b{color:var(--ink);font-weight:600}.viejo{color:var(--red)!important}
+
+.ctrl{padding:0 16px 14px;display:grid;gap:10px;position:sticky;top:0;background:var(--bg);z-index:500;border-bottom:1px solid var(--line)}
+.buscar{display:flex;gap:8px;position:relative;padding-top:4px}
+.buscar input{flex:1;height:48px;border:2px solid var(--ink);border-radius:10px;padding:0 14px;font-size:16px;background:var(--bg)}
+.btn{height:48px;border:0;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer;background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn.rojo{background:var(--red);color:#fff}
+.sug{position:absolute;top:56px;left:0;right:0;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003;list-style:none;margin:0;padding:6px;display:none;z-index:600;max-height:320px;overflow:auto}
+.sug.on{display:block}
+.sug li{padding:10px 12px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.sug li:hover,.sug li.sel{background:var(--soft)}.sug small{color:var(--mut)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.chips button{flex:none;height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:15px}
+.fila label{display:flex;align-items:center;gap:6px;color:var(--mut)}
+.fila select,.fila input{height:40px;border:1.5px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px}
+.fila input{width:64px}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="panel">
+<header>
+  <h1>Gasolineras baratas</h1>
+  <p class="fresco" id="fresco">Cargando precios oficiales…</p>
+</header>
+
+<div class="ctrl">
+  <div class="buscar">
+    <input id="q" type="search" placeholder="Municipio o código postal" autocomplete="off" aria-label="Buscar municipio o código postal">
+    <button class="btn rojo" id="gps" aria-label="Usar mi ubicación">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Cerca de mí</button>
+    <ul class="sug" id="sug" role="listbox"></ul>
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Combustible"></div>
+  <div class="fila">
+    <label>Radio <select id="radio"><option>2</option><option>5</option><option selected>10</option><option>20</option><option>40</option></select> km</label>
+    <label>Ordenar <select id="orden"><option value="precio">por precio</option><option value="dist">por distancia</option></select></label>
+    <label>Depósito <input id="litros" type="number" min="5" max="150" step="5" value="50" inputmode="numeric"> l</label>
+  </div>
+</div>
+
+<style>
+.resumen{padding:14px 16px;border-bottom:1px solid var(--line);display:grid;gap:4px}
+.resumen .grande{font-size:15px}.resumen .grande b{font-size:20px}
+.leyenda{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.leyenda i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#1a9850,#fee08b,#d73027)}
+.lista{list-style:none;margin:0;padding:0}
+.est{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 14px;padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.est:hover,.est.act{background:var(--soft)}
+.precio{font-size:34px;line-height:1;grid-row:span 3;display:flex;flex-direction:column;gap:6px}
+.precio sup{font-size:18px;vertical-align:top;position:relative;top:2px}
+.precio small{font-size:12px;font-weight:600;font-stretch:100%;color:var(--mut)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.est h3{margin:0;font-size:17px;line-height:1.25;font-weight:700}
+.est p{margin:0;color:var(--mut);font-size:14px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;align-items:center}
+.meta a{color:var(--ink);font-weight:700;text-decoration:none;border-bottom:2px solid var(--red)}
+.ab{font-weight:700;color:var(--ok)}.ce{font-weight:700;color:var(--red)}
+.ahorro{color:var(--ok);font-weight:700}
+.top{background:var(--red);color:#fff;font-size:12px;font-weight:800;padding:2px 7px;border-radius:4px;margin-left:6px;vertical-align:2px}
+.vacio{padding:32px 16px;color:var(--mut)}
+.vacio h2{color:var(--ink);font-size:22px;margin:0 0 8px;line-height:1.15}
+.mas{display:block;margin:14px auto 24px;background:var(--soft);color:var(--ink)}
+.pie{padding:16px;font-size:13px;color:var(--mut)}.pie a{color:inherit}
+</style>
+<div class="resumen" id="resumen" hidden></div>
+<ul class="lista" id="lista"></ul>
+<div class="vacio" id="vacio">
+  <h2>¿Dónde vas a repostar?</h2>
+  Pulsa <b>Cerca de mí</b>, busca un municipio o código postal, o toca el mapa en el lugar que quieras.
+</div>
+<p class="pie">Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras). Comprueba el precio en el surtidor antes de repostar.</p>
+</div>
+
+<style>
+#mapa{height:44vh;min-height:280px;background:var(--soft);z-index:1}
+@media(max-width:899px){#mapa{order:-1}}
+.leaflet-popup-content{font:14px/1.4 Archivo,system-ui,sans-serif;margin:10px 12px}
+.leaflet-popup-content b{font-size:15px}
+.yo{width:18px;height:18px;border-radius:50%;background:var(--red);border:3px solid #fff;box-shadow:0 0 0 2px var(--red),0 2px 8px #0005}
+</style>
+<div id="mapa" role="region" aria-label="Mapa de gasolineras"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const store = {get(k, d){try{const v = localStorage.getItem('gas.' + k); return v === null ? d : JSON.parse(v)}catch{return d}},
+               set(k, v){try{localStorage.setItem('gas.' + k, JSON.stringify(v))}catch{}}};
+
+let E = [], FUELS = [], lugares = [], meta = {};
+const st = {fuel: store.get('fuel', 'g95'), radio: store.get('radio', 10), orden: store.get('orden', 'precio'),
+            litros: store.get('litros', 50), centro: store.get('centro', null), max: 30, sel: null};
+
+/* ---------- Mapa ---------- */
+const mapa = L.map('mapa', {zoomControl: true, attributionControl: true}).setView([40.2, -3.6], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(mapa);
+const capa = L.layerGroup().addTo(mapa);
+let yo = null, circulo = null;
+mapa.on('click', e => fijarCentro(e.latlng.lat, e.latlng.lng, 'Punto del mapa'));
+
+/* ---------- Utilidades ---------- */
+const km = (a, b, c, d) => {const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x))};
+const eur = (v, d = 3) => v.toFixed(d).replace('.', ',');
+const color = t => {  // 0 verde -> 0.5 amarillo -> 1 rojo
+  const stops = [[26,152,80],[254,224,139],[215,48,39]], i = t < .5 ? 0 : 1, f = t < .5 ? t * 2 : (t - .5) * 2;
+  return 'rgb(' + stops[i].map((c, k) => Math.round(c + (stops[i + 1][k] - c) * f)).join(',') + ')';
+};
+const DIAS = 'LMXJVSD';
+function abierto(h) {  // true / false / null (formato desconocido)
+  if (!h) return null;
+  const now = new Date(), d = (now.getDay() + 6) % 7, t = now.getHours() * 60 + now.getMinutes();
+  for (const seg of h.split(';')) {
+    const m = seg.trim().match(/^([LMXJVSD])(?:-([LMXJVSD]))?:\s*(.+)$/);
+    if (!m) return null;
+    const a = DIAS.indexOf(m[1]), b = m[2] ? DIAS.indexOf(m[2]) : a;
+    if (!(a <= b ? d >= a && d <= b : d >= a || d <= b)) continue;
+    if (/24H/i.test(m[3])) return true;
+    for (const r of m[3].matchAll(/(\d\d):(\d\d)-(\d\d):(\d\d)/g)) {
+      const s = +r[1] * 60 + +r[2], e = +r[3] * 60 + +r[4];
+      if (e > s ? t >= s && t < e : t >= s || t < e) return true;
+    }
+  }
+  return false;
+}
+function hace(fecha) {
+  const [d, mo, y, h, mi] = fecha.match(/\d+/g).map(Number), f = new Date(y, mo - 1, d, h, mi);
+  const min = Math.round((Date.now() - f) / 6e4);
+  return {f, min, txt: min < 60 ? `hace ${Math.max(min, 0)} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`};
+}
+
+/* ---------- Datos ---------- */
+async function cargar() {
+  try {
+    const r = await fetch('data.json', {cache: 'no-cache'});
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    meta = j; FUELS = j.combustibles;
+    E = j.filas.map(f => ({r: f[0], d: f[1], m: f[2], p: f[3], cp: f[4], h: f[5], lat: f[6], lon: f[7], pr: f.slice(8)}));
+    indexar(); chips(); frescura(); pintar();
+  } catch (e) {
+    $('fresco').innerHTML = '<span class="viejo">No se han podido cargar los precios. Reintenta en un momento.</span>';
+  }
+}
+function frescura() {
+  const {f, min, txt} = hace(meta.fecha);
+  const hh = f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}), dd = f.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
+  $('fresco').innerHTML = `Precios oficiales de las <b>${hh}</b> del ${dd} · <span class="${min > 180 ? 'viejo' : ''}">${txt}</span> · ${E.length.toLocaleString('es-ES')} estaciones`;
+}
+function indexar() {  // municipios (centro medio de sus estaciones) y códigos postales
+  const acc = new Map();
+  for (const e of E) for (const [k, label, sub] of [['m' + e.m + e.p, e.m, e.p], ['c' + e.cp, e.cp, e.m]]) {
+    const a = acc.get(k) || {label, sub, cp: k[0] === 'c', lat: 0, lon: 0, n: 0, key: norm(label)};
+    a.lat += e.lat; a.lon += e.lon; a.n++; acc.set(k, a);
+  }
+  lugares = [...acc.values()].map(a => ({...a, lat: a.lat / a.n, lon: a.lon / a.n}));
+}
+function chips() {
+  if (!FUELS.some(f => f[0] === st.fuel)) st.fuel = FUELS[0][0];
+  $('chips').innerHTML = FUELS.map(([k, n]) => `<button data-k="${esc(k)}" aria-pressed="${k === st.fuel}">${esc(n)}</button>`).join('');
+}
+
+/* ---------- Centro de búsqueda ---------- */
+function fijarCentro(lat, lon, label, zoom = true) {
+  st.centro = {lat, lon, label}; st.max = 30; st.sel = null; store.set('centro', st.centro);
+  pintar(zoom);
+}
+function gps() {
+  if (!navigator.geolocation) return aviso('Tu navegador no permite usar la ubicación. Busca tu municipio.');
+  $('gps').disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    p => {$('gps').disabled = false; fijarCentro(p.coords.latitude, p.coords.longitude, 'Tu ubicación')},
+    () => {$('gps').disabled = false; aviso('No se ha podido obtener tu ubicación. Revisa el permiso o busca tu municipio.')},
+    {enableHighAccuracy: true, timeout: 10000, maximumAge: 120000});
+}
+function aviso(t) {$('vacio').hidden = false; $('vacio').innerHTML = `<h2>Vaya</h2>${esc(t)}`}
+
+/* ---------- Pintar ---------- */
+function pintar(zoom = false) {
+  capa.clearLayers();
+  const fi = FUELS.findIndex(f => f[0] === st.fuel), c = st.centro;
+  if (!c || fi < 0) {$('resumen').hidden = true; $('lista').innerHTML = ''; return}
+  $('vacio').hidden = true;
+
+  const res = [];
+  for (const e of E) {
+    const p = e.pr[fi];
+    if (p == null || Math.abs(e.lat - c.lat) > st.radio / 100 || Math.abs(e.lon - c.lon) > st.radio / 75) continue;
+    const dist = km(c.lat, c.lon, e.lat, e.lon);
+    if (dist <= st.radio) res.push({e, p, dist});
+  }
+  // marcador del centro
+  if (yo) yo.remove(); if (circulo) circulo.remove();
+  yo = L.marker([c.lat, c.lon], {icon: L.divIcon({className: '', html: '<div class="yo"></div>', iconSize: [18, 18]}), interactive: false}).addTo(mapa);
+  circulo = L.circle([c.lat, c.lon], {radius: st.radio * 1000, color: '#e4002b', weight: 1.5, fill: false, dashArray: '4 6', interactive: false}).addTo(mapa);
+  if (zoom) mapa.fitBounds(circulo.getBounds(), {padding: [10, 10]});
+
+  if (!res.length) {
+    $('resumen').hidden = true; $('lista').innerHTML = '';
+    $('vacio').hidden = false;
+    $('vacio').innerHTML = `<h2>Sin estaciones en ${st.radio} km</h2>No hay ninguna con ${esc(FUELS[fi][1])} cerca de ${esc(c.label)}. Amplía el radio o prueba otro combustible.`;
+    return;
+  }
+  const ps = res.map(x => x.p), min = Math.min(...ps), max = Math.max(...ps), media = ps.reduce((a, b) => a + b) / ps.length;
+  const rng = max - min || 1;
+  res.forEach(x => x.col = color((x.p - min) / rng));
+  const porPrecio = [...res].sort((a, b) => a.p - b.p || a.dist - b.dist);
+  const podio = new Set(porPrecio.slice(0, 3).map(x => x.e));
+  const lista = st.orden === 'precio' ? porPrecio : [...res].sort((a, b) => a.dist - b.dist);
+
+  // puntos del mapa (los caros abajo, los baratos encima)
+  [...res].sort((a, b) => b.p - a.p).forEach(x => {
+    const m = L.circleMarker([x.e.lat, x.e.lon], {radius: podio.has(x.e) ? 10 : 7, color: '#fff', weight: 1.5, fillColor: x.col, fillOpacity: .95})
+      .bindPopup(`<b>${esc(x.e.r)}</b><br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b> · ${eur(x.dist, 1)} km<br><a href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a>`)
+      .on('click', () => {st.sel = x.e; marcar()});
+    m._est = x.e; m.addTo(capa);
+  });
+
+  const l = Math.max(5, Math.min(150, +st.litros || 50)), ahorro = (media - min) * l, ahorroMax = (max - min) * l;
+  $('resumen').hidden = false;
+  $('resumen').innerHTML = `
+    <div class="grande"><b class="num">${res.length}</b> estaciones con ${esc(FUELS[fi][1])} a menos de ${st.radio} km de ${esc(c.label)}</div>
+    <div>Llenando ${l} l en la más barata ahorras <span class="ahorro num">${eur(ahorro, 2)} €</span> frente a la media y <span class="ahorro num">${eur(ahorroMax, 2)} €</span> frente a la más cara.</div>
+    <div class="leyenda"><span class="num">${eur(min)}</span><i></i><span class="num">${eur(max)} €/l</span></div>`;
+
+  $('lista').innerHTML = lista.slice(0, st.max).map((x, i) => {
+    const a = abierto(x.e.h), dif = (x.p - min) * l, s = eur(x.p);
+    return `<li class="est" data-i="${E.indexOf(x.e)}">
+      <div class="precio num"><span><span class="dot" style="background:${x.col}"></span>${s.slice(0, -1)}<sup>${s.slice(-1)}</sup></span><small>€/l${dif > 0.005 ? ` · +${eur(dif, 2)} €` : ''}</small></div>
+      <h3>${esc(x.e.r)}${podio.has(x.e) && x.p === min ? '<span class="top">MÁS BARATA</span>' : ''}</h3>
+      <p>${esc(x.e.d)} · ${esc(x.e.m)}</p>
+      <div class="meta"><span class="num">${eur(x.dist, 1)} km</span>${a === null ? '' : a ? '<span class="ab">Abierta</span>' : '<span class="ce">Cerrada</span>'}<span>${esc(x.e.h)}</span><a href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a></div>
+    </li>`;
+  }).join('') + (lista.length > st.max ? `<li><button class="btn mas" id="mas">Ver ${Math.min(30, lista.length - st.max)} más (${lista.length - st.max} restantes)</button></li>` : '');
+  marcar();
+}
+const ruta = e => `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`;
+function marcar() {
+  document.querySelectorAll('.est').forEach(li => li.classList.toggle('act', E[li.dataset.i] === st.sel));
+  const li = document.querySelector('.est.act');
+  if (li) li.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+}
+
+/* ---------- Buscador ---------- */
+let sugs = [], selI = -1;
+function sugerir() {
+  const q = norm($('q').value.trim());
+  if (q.length < 2) {$('sug').classList.remove('on'); return}
+  const esCP = /^\d+$/.test(q);
+  sugs = lugares.filter(p => p.cp === esCP && p.key.includes(q))
+    .sort((a, b) => (b.key.startsWith(q) - a.key.startsWith(q)) || b.n - a.n).slice(0, 8);
+  selI = -1;
+  $('sug').innerHTML = sugs.length ? sugs.map((p, i) => `<li role="option" data-i="${i}"><span>${esc(p.label)}</span><small>${esc(p.sub)}</small></li>`).join('')
+    : '<li><small>Sin resultados</small></li>';
+  $('sug').classList.add('on');
+}
+function elegir(i) {
+  const p = sugs[i]; if (!p) return;
+  $('q').value = p.cp ? `${p.label} (${p.sub})` : p.label; $('sug').classList.remove('on'); $('q').blur();
+  fijarCentro(p.lat, p.lon, p.cp ? 'CP ' + p.label : p.label);
+}
+$('q').addEventListener('input', sugerir);
+$('q').addEventListener('keydown', e => {
+  const items = [...$('sug').querySelectorAll('li[data-i]')];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {e.preventDefault(); selI = (selI + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length}
+  else if (e.key === 'Enter') {e.preventDefault(); elegir(selI < 0 ? 0 : selI); return}
+  else if (e.key === 'Escape') {$('sug').classList.remove('on'); return}
+  items.forEach((li, i) => li.classList.toggle('sel', i === selI));
+});
+$('sug').addEventListener('mousedown', e => {const li = e.target.closest('li[data-i]'); if (li) {e.preventDefault(); elegir(+li.dataset.i)}});
+$('q').addEventListener('blur', () => setTimeout(() => $('sug').classList.remove('on'), 150));
+
+/* ---------- Controles ---------- */
+$('gps').addEventListener('click', gps);
+$('chips').addEventListener('click', e => {const b = e.target.closest('button'); if (!b) return; st.fuel = b.dataset.k; store.set('fuel', st.fuel); chips(); st.max = 30; pintar()});
+$('radio').value = st.radio; $('orden').value = st.orden; $('litros').value = st.litros;
+$('radio').addEventListener('change', e => {st.radio = +e.target.value; store.set('radio', st.radio); st.max = 30; pintar(true)});
+$('orden').addEventListener('change', e => {st.orden = e.target.value; store.set('orden', st.orden); pintar()});
+$('litros').addEventListener('change', e => {st.litros = +e.target.value; store.set('litros', st.litros); pintar()});
+$('lista').addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  if (e.target.id === 'mas') {st.max += 30; pintar(); return}
+  const li = e.target.closest('.est'); if (!li) return;
+  st.sel = E[li.dataset.i]; marcar();
+  if (innerWidth < 900) scrollTo({top: 0, behavior: 'smooth'});
+  capa.eachLayer(m => {if (m._est === st.sel) {mapa.setView(m.getLatLng(), Math.max(mapa.getZoom(), 14)); m.openPopup()}});
+});
+
+/* ---------- Arranque y refresco ---------- */
+cargar().then(() => {
+  if (st.centro && E.length) pintar(true);
+  navigator.permissions?.query({name: 'geolocation'}).then(p => {if (p.state === 'granted') gps()}).catch(() => {});
+});
+setInterval(() => {if (!document.hidden) cargar()}, 10 * 60 * 1000);
+document.addEventListener('visibilitychange', () => {if (!document.hidden && meta.fecha && hace(meta.fecha).min > 35) cargar()});
+}
+</script>
+</body>
+</html>
