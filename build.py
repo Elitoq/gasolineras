@@ -58,7 +58,7 @@ def estaciones(datos: dict) -> list:
         if lat is None or lon is None or not any(precios):
             continue
         filas.append([
-            e['IDEESS'], e.get('Tipo Venta', 'P'), e['Rótulo'].strip(), e['Dirección'].strip().title(),
+            e['IDEESS'], e.get('Tipo Venta', 'P'), e['IDProvincia'], e['Rótulo'].strip(), e['Dirección'].strip().title(),
             e['Municipio'].strip(), e['Provincia'].strip().title(), e['C.P.'].strip(), e['Horario'].strip(),
             round(lat, 5), round(lon, 5), *precios,
         ])
@@ -71,9 +71,9 @@ def medias(filas: list) -> dict:
     for f in filas:
         if f[1] == 'R':
             continue
-        for k, p in zip(COMBUSTIBLES, f[10:]):
+        for k, p in zip(COMBUSTIBLES, f[11:]):
             if p:
-                acc[f[5]][k].append(p)
+                acc[f[6]][k].append(p)
                 acc['España'][k].append(p)
     return {prov: {k: round(mean(v), 4) for k, v in comb.items()} for prov, comb in acc.items()}
 
@@ -107,7 +107,7 @@ def main() -> None:
     (SITE / 'data.json').write_text(json.dumps({
         'fecha': datos['Fecha'],
         'generado': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-        'combustibles': [[k, nombre] for k, (_, nombre) in COMBUSTIBLES.items()],
+        'combustibles': [[k, nombre, col] for k, (col, nombre) in COMBUSTIBLES.items()],
         'filas': filas,
     }, ensure_ascii=False, separators=(',', ':')), 'utf-8')
     print(f'{len(filas)} estaciones · {datos["Fecha"]}')

@@ -104,6 +104,7 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
     <summary>Opciones · <span id="opcRes"></span></summary>
     <div class="fila">
       <label>Depósito <input id="litros" type="number" min="5" max="150" step="5" value="50" inputmode="numeric"> l</label>
+      <label>Tu tiempo <input id="vt" type="number" min="0" max="100" step="1" value="10" inputmode="numeric"> €/hora</label>
       <label>Consumo <input id="cons" type="number" min="2" max="20" step="0.5" value="6" inputmode="decimal"> l/100 km</label>
     </div>
     <div class="fila">
@@ -230,7 +231,7 @@ const store = {get(k, d){try{const v = localStorage.getItem('gas.' + k); return 
 
 let E = [], FUELS = [], lugares = [], meta = {};
 const st = {fuel: store.get('fuel', 'g95'), radio: store.get('radio', 10), orden: store.get('orden2', 'coste'), cons: store.get('cons', 6), abiertas: store.get('abiertas', false),
-            restr: store.get('restr', false), favs: store.get('favs', []), nav: store.get('nav', /iPhone|iPad/.test(navigator.userAgent) ? 'apple' : 'google'),
+            restr: store.get('restr', false), vt: store.get('vt', 10), favs: store.get('favs', []), nav: store.get('nav', /iPhone|iPad/.test(navigator.userAgent) ? 'apple' : 'google'),
             litros: store.get('litros', 50), centro: store.get('centro', null), max: 30, sel: null,
             modo: store.get('modo', 'tiempo'), min: store.get('min', 10), zona: store.get('zona', null)};
 
@@ -337,14 +338,51 @@ async function cargar() {
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     meta = j; FUELS = j.combustibles;
-    E = j.filas.map((f, i) => ({i, id: f[0], tv: f[1], r: f[2], d: f[3], m: f[4], p: f[5], cp: f[6], h: f[7], lat: f[8], lon: f[9], pr: f.slice(10)}));
+    E = j.filas.map((f, i) => ({i, id: f[0], tv: f[1], pid: f[2], r: f[3], d: f[4], m: f[5], p: f[6], cp: f[7], h: f[8], lat: f[9], lon: f[10], pr: f.slice(11)}));
+    porId = new Map(E.map(e => [e.id, e])); vivo.clear();
     meta.hist = await fetch('historial.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({}));
     indexar(); chips(); frescura(); pintar();
   } catch (e) {
     $('fresco').innerHTML = '<span class="viejo">No se han podido cargar los precios. Reintenta en un momento.</span>';
   }
 }
+/* ---------- Precios en directo del Ministerio (por provincia) ---------- */
+const API = 'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/';
+const vivo = new Map();  // IDProvincia -> {t, fecha}
+let porId = new Map(), pidsVista = new Set();
+const numES = v => v && v.trim() ? parseFloat(v.replace(',', '.')) : null;
+async function enDirecto(pids) {
+  const faltan = [...pids].filter(p => !vivo.has(p) || Date.now() - vivo.get(p).t > 10 * 6e4);
+  if (!faltan.length) return false;
+  faltan.forEach(p => vivo.set(p, {t: Date.now(), fecha: vivo.get(p)?.fecha}));  // evita peticiones duplicadas
+  const js = await Promise.all(faltan.map(p => fetch(API + p, {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).catch(() => null)));
+  let cambio = false;
+  js.forEach((j, k) => {
+    if (!j?.ListaEESSPrecio) {vivo.set(faltan[k], {t: Date.now()}); return}  // reintenta en 10 min
+    vivo.set(faltan[k], {t: Date.now(), fecha: j.Fecha});
+    for (const s of j.ListaEESSPrecio) {
+      const pr = FUELS.map(f => numES(s[f[2]])), e = porId.get(s.IDEESS);
+      if (e) {e.pr = pr; e.h = s.Horario.trim(); e.tv = s['Tipo Venta'] || 'P'}
+      else {
+        const lat = numES(s.Latitud), lon = numES(s['Longitud (WGS84)']);
+        if (lat == null || !pr.some(v => v != null)) continue;
+        const n = {i: E.length, id: s.IDEESS, tv: s['Tipo Venta'] || 'P', pid: s.IDProvincia, r: s['Rótulo'].trim(), d: s['Dirección'].trim(), m: s.Municipio.trim(),
+                   p: s.Provincia.trim(), cp: s['C.P.'].trim(), h: s.Horario.trim(), lat, lon, pr};
+        E.push(n); porId.set(n.id, n);
+      }
+    }
+    cambio = true;
+  });
+  frescura();
+  return cambio;
+}
 function frescura() {
+  const vivas = [...pidsVista].map(p => vivo.get(p)?.fecha).filter(Boolean);
+  if (vivas.length) {
+    const fecha = vivas.sort((a, b) => hace(a).f - hace(b).f)[0], {f} = hace(fecha);
+    $('fresco').innerHTML = `<b>Precios en directo</b> del Ministerio · actualizados a las <b>${f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}</b>`;
+    return;
+  }
   const {f, min, txt} = hace(meta.fecha);
   const hh = f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}), dd = f.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
   $('fresco').innerHTML = `Precios oficiales de las <b>${hh}</b> del ${dd} · <span class="${min > 180 ? 'viejo' : ''}">${txt}</span> · ${E.length.toLocaleString('es-ES')} estaciones`;
@@ -387,8 +425,15 @@ let token = 0, mejorE = null;
 const lejos = x => x.t != null ? `${Math.max(1, Math.round(x.t / 60))} min · ${eur(x.dist, 1)} km` : x.dist != null ? `${eur(x.dist, 1)} km` : '';
 const kmRuta = x => x.t != null ? x.dist : x.dist != null ? x.dist * 1.3 : 0;  // sin ruta real: línea recta × 1,3
 const valida = (e, fi) => e.pr[fi] != null && (st.restr || e.tv !== 'R') && (!st.abiertas || abierto(e.h) !== false);
-const litros = () => Math.max(5, Math.min(150, +st.litros || 50)), consumo = () => Math.max(2, Math.min(20, +st.cons || 6));
-function costear(x) {x.desv = 2 * kmRuta(x) * consumo() / 100 * x.p; x.coste = x.p * litros() + x.desv}
+const litros = () => Math.max(5, Math.min(150, +st.litros || 50)), consumo = () => Math.max(2, Math.min(20, +st.cons || 6)), valorH = () => Math.max(0, Math.min(100, +st.vt || 0));
+const minIda = x => x.t != null ? x.t / 60 : kmRuta(x) / 50 * 60;  // sin ruta real: 50 km/h de media
+function costear(x) {
+  x.dep = x.p * litros();
+  x.desv = 2 * kmRuta(x) * consumo() / 100 * x.p;
+  x.minIV = 2 * minIda(x); x.ct = x.minIV / 60 * valorH();
+  x.coste = x.dep + x.desv + x.ct;
+}
+const desglose = x => `depósito ${eur(x.dep, 2)} €${x.desv > 0.005 ? ` + gasolina del viaje ${eur(x.desv, 2)} €` : ''}${x.ct > 0.005 ? ` + ${Math.round(x.minIV)} min de tu tiempo ${eur(x.ct, 2)} €` : ''}`;
 const ESTRELLA = on => `<svg viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8l2.8 5.8 6.4.8-4.7 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3-4.7-4.4 6.4-.8z"/></svg>`;
 
 function tarjeta(x, mejor, sufijo = '') {
@@ -398,7 +443,7 @@ function tarjeta(x, mejor, sufijo = '') {
     <div class="precio num"><span>${s ? `<span class="dot" style="background:${x.col || 'var(--mut)'}"></span>${s.slice(0, -1)}<sup>${s.slice(-1)}</sup>` : '—'}</span><small>${s ? '€/l' : 'no lo vende'}</small></div>
     <h3>${esc(e.r)}${mejor != null && x.e === mejorE ? '<span class="top">MEJOR OPCIÓN</span>' : ''}${e.tv === 'R' ? '<span class="socio">Solo socios</span>' : ''}</h3>
     <p>${esc(e.d)} · ${esc(e.m)}</p>
-    ${x.p != null ? `<div class="coste">Depósito de ${litros()} l: <b class="num">${eur(x.coste, 2)} €</b>${x.desv > 0.005 ? ` <span class="nota">(incl. ${eur(x.desv, 2)} € de ida y vuelta)</span>` : ''}${extra}</div>` : ''}
+    ${x.p != null ? `<div class="coste">Coste real: <b class="num">${eur(x.coste, 2)} €</b>${extra}<div class="nota">${desglose(x)}</div></div>` : ''}
     <div class="meta">${lejos(x) ? `<span class="num">${lejos(x)}</span>` : ''}${a === null ? '' : a ? '<span class="ab">Abierta</span>' : '<span class="ce">Cerrada</span>'}<span>${esc(e.h)}</span><a href="${ruta(e)}" target="_blank" rel="noopener">Cómo llegar</a></div>
     <button class="fav" data-id="${esc(e.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Quitar de favoritas' : 'Añadir a favoritas'}">${ESTRELLA(fav)}</button>
   </li>`;
@@ -433,12 +478,19 @@ function vacio(titulo, texto) {
 function opcRes() {
   const m = st.modo === 'tiempo' ? `${st.min} min en coche` : st.modo === 'km' ? `${st.radio} km a la redonda` : 'Zona dibujada';
   $('filtrosTxt').textContent = `${m} · ${{coste: 'coste real', precio: 'precio', dist: 'cercanía'}[st.orden]} · ${litros()} l`;
-  $('opcRes').textContent = `${litros()} l · ${String(consumo()).replace('.', ',')} l/100 km${st.abiertas ? ' · solo abiertas' : ''}${st.restr ? ' · con socios' : ''}`;
+  $('opcRes').textContent = `${litros()} l · ${String(consumo()).replace('.', ',')} l/100 km · tiempo ${valorH()} €/h${st.abiertas ? ' · solo abiertas' : ''}${st.restr ? ' · con socios' : ''}`;
 }
 
 async function pintar(zoom = false) {
   const tk = ++token, fi = FUELS.findIndex(f => f[0] === st.fuel), c = st.centro, modo = st.modo;
   opcRes(); pintarFavs(fi);
+  if (fi >= 0 && E.length) {  // provincias de la zona visible -> precios en directo
+    const R = modo === 'km' ? st.radio : st.min * 1.8, pids = new Set(st.favs.map(id => porId.get(id)?.pid).filter(Boolean));
+    if (modo === 'zona' && st.zona) {for (const e of E) if (dentro(e.lat, e.lon, st.zona)) pids.add(e.pid)}
+    else if (c) {for (const e of E) if (Math.abs(e.lat - c.lat) < R / 100 && Math.abs(e.lon - c.lon) < R / 75 && km(c.lat, c.lon, e.lat, e.lon) <= R) pids.add(e.pid)}
+    pidsVista = pids; frescura();
+    enDirecto(pids).then(cambio => {if (cambio && tk === token) pintar()});
+  }
   capa.clearLayers();
   [yo, circulo, zonaPoly].forEach(l => l && l.remove());
   if (c) yo = L.marker([c.lat, c.lon], {icon: L.divIcon({className: '', html: '<div class="yo"></div>', iconSize: [18, 18]}), interactive: false}).addTo(mapa);
@@ -498,7 +550,7 @@ async function pintar(zoom = false) {
 
   [...res].sort((a, b) => b.coste - a.coste).forEach(x => {
     const m = L.circleMarker([x.e.lat, x.e.lon], {radius: podio.has(x.e) ? 10 : 7, color: '#fff', weight: 1.5, fillColor: x.col, fillOpacity: .95})
-      .bindPopup(`<b>${esc(x.e.r)}</b>${x.e.tv === 'R' ? ' (solo socios)' : ''}<br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br>Depósito: ${eur(x.coste, 2)} €<br><a class="ir" href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a>`)
+      .bindPopup(`<b>${esc(x.e.r)}</b>${x.e.tv === 'R' ? ' (solo socios)' : ''}<br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br>Coste real: ${eur(x.coste, 2)} €<br><a class="ir" href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a>`)
       .on('click', () => {st.sel = x.e; marcar()});
     m._est = x.e; m.addTo(capa);
   });
@@ -506,15 +558,15 @@ async function pintar(zoom = false) {
   const provs = {}; res.forEach(x => provs[x.e.p] = (provs[x.e.p] || 0) + 1);
   const prov = Object.entries(provs).sort((a, b) => b[1] - a[1])[0][0];
   const notaDist = !c ? 'Marca tu punto de salida (Cerca de mí o toca el mapa) para sumar el coste del desvío.'
-    : modo !== 'tiempo' || nota ? 'Desvío estimado con la distancia en línea recta × 1,3.' : 'Desvío y tiempos por carretera sin tráfico (OpenStreetMap · OSRM).';
+    : modo !== 'tiempo' || nota ? 'Viaje estimado con la distancia en línea recta × 1,3 a 50 km/h de media.' : 'Desvío y tiempos por carretera sin tráfico (OpenStreetMap · OSRM).';
   $('resumen').hidden = false;
   $('resumen').innerHTML = `
     <div class="grande"><b class="num">${res.length}</b> estaciones con ${esc(FUELS[fi][1])} ${donde}</div>
     <div class="hero" data-i="${mejor.e.i}">
-      <div class="hl">MEJOR OPCIÓN ABIERTA, CONTANDO EL DESVÍO</div>
+      <div class="hl">MEJOR OPCIÓN ABIERTA: PRECIO, VIAJE Y TIEMPO</div>
       <div class="hrow"><div class="hp num">${eur(mejor.p).slice(0, -1)}<sup>${eur(mejor.p).slice(-1)}</sup></div>
         <div><div class="hn">${esc(mejor.e.r)}</div><div class="hs">${esc(mejor.e.m)}${lejos(mejor) ? ' · ' + lejos(mejor) : ''}${(() => {const a = abierto(mejor.e.h); return a === null ? '' : a ? ' · <span class="ab">Abierta</span>' : ' · <span class="ce">Cerrada</span>'})()}</div></div></div>
-      <div>Depósito de ${litros()} l: <b class="num">${eur(mejor.coste, 2)} €</b>. Ahorras <span class="ahorro num">${eur(mediaC - mejor.coste, 2)} €</span> frente a la media${cercana && cercana !== mejor ? ` y <span class="ahorro num">${eur(Math.max(0, cercana.coste - mejor.coste), 2)} €</span> frente a la más cercana` : ''}.</div>
+      <div>Coste real: <b class="num">${eur(mejor.coste, 2)} €</b> <span class="nota">(${desglose(mejor)})</span>. Ahorras <span class="ahorro num">${eur(mediaC - mejor.coste, 2)} €</span> frente a la media${cercana && cercana !== mejor ? ` y <span class="ahorro num">${eur(Math.max(0, cercana.coste - mejor.coste), 2)} €</span> frente a la más cercana` : ''}.</div>
       ${cerradaMejor ? `<div class="nota">${esc(cerradaMejor.e.r)} (${esc(cerradaMejor.e.m)}) sale ${eur(mejor.coste - cerradaMejor.coste, 2)} € más barata, pero ahora está cerrada.</div>` : ''}
       <a class="btn rojo" href="${ruta(mejor.e)}" target="_blank" rel="noopener">Cómo llegar</a>
     </div>
@@ -580,7 +632,8 @@ $('borrar').addEventListener('click', () => {if (dib.on) acabarDibujo(false); st
 $('radio').addEventListener('change', e => {st.radio = +e.target.value; store.set('radio', st.radio); st.max = 30; pintar(true)});
 $('orden').addEventListener('change', e => {st.orden = e.target.value; store.set('orden2', st.orden); pintar()});
 $('litros').addEventListener('change', e => {st.litros = +e.target.value; store.set('litros', st.litros); pintar()});
-$('cons').value = st.cons; $('abiertas').checked = st.abiertas; $('restr').checked = st.restr;
+$('cons').value = st.cons; $('vt').value = st.vt;
+$('vt').addEventListener('change', e => {st.vt = +e.target.value; store.set('vt', st.vt); pintar()}); $('abiertas').checked = st.abiertas; $('restr').checked = st.restr;
 $('cons').addEventListener('change', e => {st.cons = +e.target.value; store.set('cons', st.cons); pintar()});
 $('abiertas').addEventListener('change', e => {st.abiertas = e.target.checked; store.set('abiertas', st.abiertas); st.max = 30; pintar()});
 $('restr').addEventListener('change', e => {st.restr = e.target.checked; store.set('restr', st.restr); st.max = 30; pintar()});
