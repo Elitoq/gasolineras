@@ -545,7 +545,7 @@ async function pintar(zoom = false) {
   const ps = res.map(x => x.p), min = Math.min(...ps), max = Math.max(...ps), rng = max - min || 1;
   res.forEach(x => x.col = color((x.p - min) / rng));
   const cerca = x => x.t ?? x.dist ?? 0, abierta = x => abierto(x.e.h) !== false;
-  const porScore = [...res].sort((a, b) => a.score - b.score || cerca(a) - cerca(b));
+  const porScore = [...res].sort((a, b) => abierta(b) - abierta(a) || a.score - b.score || cerca(a) - cerca(b));  // cerradas al final
   const porTotal = [...res].sort((a, b) => a.coste - b.coste || cerca(a) - cerca(b));
   const mejor = porScore.find(abierta) || porScore[0], masBarata = porTotal.find(abierta) || porTotal[0];
   const cerrada = porTotal[0] !== masBarata && porTotal[0].coste < mejor.coste ? porTotal[0] : null;
