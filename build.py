@@ -30,6 +30,7 @@ COMBUSTIBLES = {
     'glp': ('Precio Gases licuados del petróleo', 'GLP'),
 }
 SITE, HIST = Path('_site'), Path('historial.json')
+PUBLICADA = 'https://elitoq.github.io/gasolineras/data.json'  # copia de respaldo si la API no responde
 DIAS_HIST, RELLENO_POR_EJECUCION = 120, 4
 
 
@@ -37,7 +38,7 @@ def pedir(url: str, intentos: int = 4) -> dict:
     peticion = urllib.request.Request(url, headers={'Accept': 'application/json', 'User-Agent': 'gasolineras-web/1.0'})
     for i in range(1, intentos + 1):
         try:
-            with urllib.request.urlopen(peticion, timeout=120) as r:
+            with urllib.request.urlopen(peticion, timeout=90) as r:
                 return json.load(r)
         except Exception as e:  # la API a veces tarda o corta la conexión
             print(f'{url} · intento {i} fallido: {e}')
@@ -96,9 +97,22 @@ def actualizar_historial(filas: list, hoy: date, remoto: bool) -> None:
     print(f'Historial: {len(hist)} días')
 
 
+def respaldo() -> None:
+    """La API no responde: se vuelve a publicar la última data.json para que los cambios de la web salgan igual."""
+    SITE.mkdir(exist_ok=True)
+    with urllib.request.urlopen(PUBLICADA, timeout=60) as r:
+        (SITE / 'data.json').write_bytes(r.read())
+    if HIST.exists():
+        shutil.copy(HIST, SITE / HIST.name)
+    print('API sin respuesta: se publica la última copia de los datos')
+
+
 def main() -> None:
     remoto = len(sys.argv) == 1
-    datos = pedir(URL) if remoto else json.loads(Path(sys.argv[1]).read_text('utf-8'))
+    try:
+        datos = pedir(URL, intentos=3) if remoto else json.loads(Path(sys.argv[1]).read_text('utf-8'))
+    except RuntimeError:
+        return respaldo()
     filas = estaciones(datos)
     if len(filas) < 50:  # protección: no publicar datos vacíos o rotos
         sys.exit(f'Solo {len(filas)} estaciones: algo falla, no se publica')
