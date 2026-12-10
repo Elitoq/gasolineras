@@ -230,7 +230,8 @@ b,strong{font-weight:600}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);color:var(--ink);border:0;border-bottom:1px solid var(--line);padding:12px 16px}
 .marca{display:flex;align-items:center;gap:9px;margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
 .logo{width:26px;height:26px;flex:none}
-.fresco{margin:0;font-size:13px;color:var(--mut);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.fresco{margin:0;font-size:13px;color:var(--mut);white-space:nowrap;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.marca{flex:none}
 .fresco b{font-weight:500;color:var(--ink)}
 .vivo{width:8px;height:8px;background:var(--ok);display:inline-block;border-radius:50%!important;animation:pulso 2s infinite}
 @keyframes pulso{50%{opacity:.35}}
@@ -451,7 +452,7 @@ async function enDirecto(pids) {
     vivo.set(faltan[k], {t: Date.now(), fecha: j.Fecha});
     for (const s of j.ListaEESSPrecio) {
       const pr = FUELS.map(f => numES(s[f[2]])), e = porId.get(s.IDEESS);
-      if (e) {e.pr = pr; e.h = s.Horario.trim(); e.tv = s['Tipo Venta'] || 'P'}
+      if (e) {e.pr = pr; e.h = s.Horario.trim(); e.tv = s['Tipo Venta'] || 'P'; e.mid = s.IDMunicipio}
       else {
         const lat = numES(s.Latitud), lon = numES(s['Longitud (WGS84)']);
         if (lat == null || !pr.some(v => v != null)) continue;
@@ -474,7 +475,7 @@ function frescura() {
   }
   const {f, min, txt} = hace(meta.fecha);
   const hh = f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}), dd = f.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
-  $('fresco').innerHTML = `Precios oficiales de las <b>${hh}</b> del ${dd} · <span class="${min > 180 ? 'viejo' : ''}">${txt}</span> · ${E.length.toLocaleString('es-ES')} estaciones`;
+  $('fresco').innerHTML = `<span class="${min > 180 ? 'viejo' : ''}">Datos de las ${hh} · ${dd}</span>`;
 }
 function indexar() {  // municipios (centro medio de sus estaciones) y códigos postales
   const acc = new Map();

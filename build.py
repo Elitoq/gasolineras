@@ -101,7 +101,13 @@ def respaldo() -> None:
     """La API no responde: se vuelve a publicar la última data.json para que los cambios de la web salgan igual."""
     SITE.mkdir(exist_ok=True)
     with urllib.request.urlopen(PUBLICADA, timeout=60) as r:
-        (SITE / 'data.json').write_bytes(r.read())
+        datos = json.load(r)
+    ancho = 12 + len(COMBUSTIBLES)  # formato actual de cada fila
+    for f in datos['filas']:
+        if len(f) == ancho - 1:      # formato anterior, sin IDMunicipio
+            f.insert(3, '')
+    datos['combustibles'] = [[k, nombre, col] for k, (col, nombre) in COMBUSTIBLES.items()]
+    (SITE / 'data.json').write_text(json.dumps(datos, ensure_ascii=False, separators=(',', ':')), 'utf-8')
     if HIST.exists():
         shutil.copy(HIST, SITE / HIST.name)
     print('API sin respuesta: se publica la última copia de los datos')
