@@ -59,7 +59,7 @@ def estaciones(datos: dict) -> list:
         if lat is None or lon is None or not any(precios):
             continue
         filas.append([
-            e['IDEESS'], e.get('Tipo Venta', 'P'), e['IDProvincia'], e['Rótulo'].strip(), e['Dirección'].strip().title(),
+            e['IDEESS'], e.get('Tipo Venta', 'P'), e['IDProvincia'], e['IDMunicipio'], e['Rótulo'].strip(), e['Dirección'].strip().title(),
             e['Municipio'].strip(), e['Provincia'].strip().title(), e['C.P.'].strip(), e['Horario'].strip(),
             round(lat, 5), round(lon, 5), *precios,
         ])
@@ -72,9 +72,9 @@ def medias(filas: list) -> dict:
     for f in filas:
         if f[1] == 'R':
             continue
-        for k, p in zip(COMBUSTIBLES, f[11:]):
+        for k, p in zip(COMBUSTIBLES, f[12:]):
             if p:
-                acc[f[6]][k].append(p)
+                acc[f[7]][k].append(p)
                 acc['España'][k].append(p)
     return {prov: {k: round(mean(v), 4) for k, v in comb.items()} for prov, comb in acc.items()}
 

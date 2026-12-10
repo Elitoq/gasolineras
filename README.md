@@ -1,4 +1,4 @@
-# Gasolineras baratas
+# Surtidor
 
 Web para encontrar la gasolinera más barata cerca de ti, con los precios oficiales del Ministerio.
 
