@@ -76,7 +76,7 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
 <div class="panel">
 <header>
   <h1 class="marca"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" fill="#c8242c"/><path d="M12 4.5c-2.9 3.7-4.8 6.4-4.8 8.9a4.8 4.8 0 0 0 9.6 0c0-2.5-1.9-5.2-4.8-8.9z" fill="#fff"/></svg>Surtidor</h1>
-  <p class="fresco" id="fresco">Cargando precios…</p>
+  <div class="estado"><p class="fresco" id="fresco">Cargando…</p><button class="recargar" id="recargar" aria-label="Volver a descargar los precios"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
 </header>
 
 <div class="ctrl">
@@ -233,7 +233,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ba
 .fresco{margin:0;font-size:13px;color:var(--mut);white-space:nowrap;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .marca{flex:none}
 .fresco b{font-weight:500;color:var(--ink)}
-.vivo{width:8px;height:8px;background:var(--ok);display:inline-block;border-radius:50%!important;animation:pulso 2s infinite}
+.estado{display:flex;align-items:center;gap:4px;min-width:0}
+.recargar{flex:none;width:44px;height:44px;margin-right:-10px;display:grid;place-items:center;border:0;background:none;color:var(--ink);cursor:pointer}
+.recargar:disabled{color:var(--mut)}
+.recargar.girando svg{animation:girar .8s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
 @keyframes pulso{50%{opacity:.35}}
 .ctrl{border-bottom:1px solid var(--line)}
 .buscar input{border:1px solid var(--line);background:var(--soft);height:46px}
@@ -308,7 +312,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ba
   [data-vista=mapa] #mapa{bottom:calc(54px + env(safe-area-inset-bottom))}
   .dibujo{bottom:calc(12px + env(safe-area-inset-bottom))}
 }
-@media (prefers-reduced-motion:reduce){.vivo{animation:none}}
+@media (prefers-reduced-motion:reduce){.recargar.girando svg{animation:none}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -439,7 +443,7 @@ async function cargar() {
 /* ---------- Precios en directo del Ministerio (por provincia) ---------- */
 const API = 'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/';
 const vivo = new Map();  // IDProvincia -> {t, fecha}
-let porId = new Map(), pidsVista = new Set();
+let porId = new Map(), pidsVista = new Set(), descarga = Promise.resolve();
 const numES = v => v && v.trim() ? parseFloat(v.replace(',', '.')) : null;
 async function enDirecto(pids) {
   const faltan = [...pids].filter(p => !vivo.has(p) || Date.now() - vivo.get(p).t > 10 * 6e4);
@@ -468,14 +472,11 @@ async function enDirecto(pids) {
 }
 function frescura() {
   const vivas = [...pidsVista].map(p => vivo.get(p)?.fecha).filter(Boolean);
-  if (vivas.length) {
-    const fecha = vivas.sort((a, b) => hace(a).f - hace(b).f)[0], {f} = hace(fecha);
-    $('fresco').innerHTML = `<i class="vivo"></i>En directo · ${f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}`;
-    return;
-  }
-  const {f, min, txt} = hace(meta.fecha);
-  const hh = f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}), dd = f.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
-  $('fresco').innerHTML = `<span class="${min > 180 ? 'viejo' : ''}">Datos de las ${hh} · ${dd}</span>`;
+  const fecha = vivas.length ? vivas.sort((a, b) => hace(a).f - hace(b).f)[0] : meta.fecha;
+  if (!fecha) return;
+  const {f, min} = hace(fecha), hoy = f.toDateString() === new Date().toDateString();
+  const hh = f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
+  $('fresco').innerHTML = `<span class="${min > 180 ? 'viejo' : ''}">Datos de las ${hh}${hoy ? '' : ' · ' + f.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'})}</span>`;
 }
 function indexar() {  // municipios (centro medio de sus estaciones) y códigos postales
   const acc = new Map();
@@ -645,7 +646,7 @@ async function pintar(zoom = false) {
     if (modo === 'zona' && st.zona) {for (const e of E) if (dentro(e.lat, e.lon, st.zona)) pids.add(e.pid)}
     else if (c) {for (const e of E) if (Math.abs(e.lat - c.lat) < R / 100 && Math.abs(e.lon - c.lon) < R / 75 && km(c.lat, c.lon, e.lat, e.lon) <= R) pids.add(e.pid)}
     pidsVista = pids; frescura();
-    enDirecto(pids).then(cambio => {if (cambio && tk === token) pintar()});
+    descarga = enDirecto(pids).then(cambio => {if (cambio && tk === token) pintar()});
   }
   capa.clearLayers();
   [yo, circulo, zonaPoly].forEach(l => l && l.remove());
@@ -866,6 +867,12 @@ $('vacio').addEventListener('click', e => {
 $('nav').value = st.nav;
 $('nav').addEventListener('change', e => {st.nav = e.target.value; store.set('nav', st.nav); pintar()});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- Botón de recarga: vuelve a descargar los últimos precios ---------- */
+$('recargar').addEventListener('click', async () => {
+  const b = $('recargar'); b.disabled = true; b.classList.add('girando');
+  try {await cargar(); await descarga} finally {b.disabled = false; b.classList.remove('girando')}
+});
 
 /* ---------- Arranque y refresco ---------- */
 cargar().then(() => {
