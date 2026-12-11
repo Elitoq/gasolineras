@@ -3,7 +3,7 @@
 //   la copia guardada solo se usa si no hay conexión.
 // - Precios de días pasados (no cambian), Leaflet e iconos: primero la copia guardada.
 // - Rutas (OSRM) y teselas del mapa: solo red.
-const CACHE = 'surtidor-v4';  // al cambiar el nombre se borran las copias antiguas
+const CACHE = 'surtidor-v5';  // al cambiar el nombre se borran las copias antiguas
 const BASE = ['./', 'index.html', 'manifest.webmanifest', 'icono-192.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];

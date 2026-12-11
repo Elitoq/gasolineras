@@ -98,8 +98,7 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
     <span data-solo="zona" class="zbtns"><button class="btn sm" id="dib">Dibujar zona</button><button class="btn sm sec" id="borrar">Borrar</button></span>
     <label>Ordenar <select id="orden"><option value="reco">recomendadas</option><option value="total">más baratas</option><option value="dist">más cercanas</option></select></label>
   </div>
-  <details class="opc" id="opc">
-    <summary>Opciones · <span id="opcRes"></span></summary>
+  <div class="opc" id="opc">
     <div class="fila">
       <label>Vas a echar <input id="imp" type="number" min="5" max="300" step="5" value="30" inputmode="numeric"> €</label>
       <label>Prioridad <select id="prio"><option value="ahorro">Ahorrar al máximo</option><option value="equilibrio">Equilibrado</option><option value="rapidez">Menos desvío</option></select></label>
@@ -113,7 +112,7 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
       <button class="btn sec sm" id="verTuto" type="button">Ver el tutorial</button>
       <label>Navegar con <select id="nav"><option value="google">Google Maps</option><option value="apple">Apple Maps</option><option value="waze">Waze</option></select></label>
     </div>
-  </details>
+  </div>
   </div>
 </div>
 
@@ -178,8 +177,14 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
 
 <style>
 /* ---------- Móvil primero: lista y mapa a pantalla completa ---------- */
-.filtros,.vista{display:none}
-.ajustes{display:grid;gap:10px}
+.vista{display:none}
+.filtros{display:flex;align-items:center;justify-content:space-between;gap:10px;height:44px;padding:0 12px;cursor:pointer;text-align:start;font:inherit}
+.filtros span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filtros b{flex:none;display:flex;align-items:center;gap:6px}
+.filtros b::after{content:'';width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+.filtros[aria-expanded=true] b::after{transform:rotate(-135deg)}
+.ajustes{display:none;gap:12px}.ajustes.on{display:grid}
+.opc{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
 .btn.solo-movil{display:none}
 .hero{display:grid;gap:8px;padding:14px;border:2px solid var(--ink);border-radius:14px;margin-bottom:6px}
 .hero .hl{font-size:13px;font-weight:800;color:var(--red);font-stretch:112%}
@@ -233,6 +238,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ba
 .logo{width:26px;height:26px;flex:none}
 .fresco{margin:0;font-size:13px;color:var(--mut);white-space:nowrap;display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .marca{flex:none}
+.fresco{white-space:normal;text-align:right;line-height:1.25}
 .fresco b{font-weight:500;color:var(--ink)}
 .estado{display:flex;align-items:center;gap:4px;min-width:0}
 .recargar{flex:none;width:44px;height:44px;margin-right:-10px;display:grid;place-items:center;border:0;background:none;color:var(--ink);cursor:pointer}
@@ -302,7 +308,19 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ba
 .otros{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 16px}
 .otros li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .otros li.act{font-weight:600}
-.acc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.acc .btn{justify-content:center;text-decoration:none}
+.acc{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.graf{position:relative;padding-top:34px}
+.graf svg{display:block;touch-action:pan-y;overflow:visible;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.graf .rej{stroke:var(--line);stroke-dasharray:3 3}
+.graf .ty,.graf .ejex text{font-size:11px;fill:var(--mut);font-variant-numeric:tabular-nums}
+.graf .ejex .mes{font-size:10px}
+.graf .area{fill:var(--red);opacity:.08}
+.graf .lin{fill:none;stroke:var(--red);stroke-width:2;stroke-linejoin:round}
+.graf .pt{fill:var(--red)}
+.graf .cursor{stroke:var(--ink);stroke-width:1;stroke-dasharray:2 3}
+.graf .sel{fill:var(--bg);stroke:var(--red);stroke-width:2.5}
+.graf .tip{position:absolute;top:0;display:flex;gap:8px;align-items:baseline;white-space:nowrap;background:var(--ink);color:var(--bg);padding:5px 9px;font-size:13px;pointer-events:none}
+.graf .tip b{font-size:14px}.acc .btn{justify-content:center;text-decoration:none}
 @media(max-width:899px){
   header{padding:calc(env(safe-area-inset-top) + 10px) 16px 10px}
   .est{grid-template-columns:88px minmax(0,1fr)}
@@ -461,10 +479,12 @@ async function enDirecto(pids) {
   const faltan = [...pids].filter(p => !vivo.has(p) || Date.now() - vivo.get(p).t > 10 * 6e4);
   if (!faltan.length) return false;
   faltan.forEach(p => vivo.set(p, {t: Date.now(), fecha: vivo.get(p)?.fecha}));  // evita peticiones duplicadas
-  const js = await Promise.all(faltan.map(p => fetch(API + p, {cache: 'no-store', headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).catch(() => null)));
+  const pedir = p => {const c = new AbortController(), to = setTimeout(() => c.abort(), 15000);  // si el Ministerio no responde en 15 s, se avisa
+    return fetch(API + p, {cache: 'no-store', headers: {Accept: 'application/json'}, signal: c.signal}).then(r => r.ok ? r.json() : null).catch(() => null).finally(() => clearTimeout(to))};
+  const js = await Promise.all(faltan.map(pedir));
   let cambio = false;
   js.forEach((j, k) => {
-    if (!j?.ListaEESSPrecio) {vivo.set(faltan[k], {t: Date.now()}); return}  // reintenta en 10 min
+    if (!j?.ListaEESSPrecio) {vivo.set(faltan[k], {t: Date.now(), fecha: vivo.get(faltan[k])?.fecha, error: true}); return}  // reintenta en 10 min o al recargar
     vivo.set(faltan[k], {t: Date.now(), fecha: j.Fecha});
     for (const s of j.ListaEESSPrecio) {
       const pr = FUELS.map(f => numES(s[f[2]])), e = porId.get(s.IDEESS);
@@ -483,12 +503,20 @@ async function enDirecto(pids) {
   return cambio;
 }
 function frescura() {
-  const vivas = [...pidsVista].map(p => vivo.get(p)?.fecha).filter(Boolean);
-  const fecha = vivas.length ? vivas.sort((a, b) => hace(a).f - hace(b).f)[0] : meta.fecha;
-  if (!fecha) return;
-  const {f, min} = hace(fecha), hoy = f.toDateString() === new Date().toDateString();
-  const hh = f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
-  $('fresco').innerHTML = `<span class="${min > 180 ? 'viejo' : ''}">Datos de las ${hh}${hoy ? '' : ' · ' + f.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'})}</span>`;
+  // El Ministerio marca cada respuesta con la hora de la consulta: los precios son los vigentes en ese momento
+  const est = [...pidsVista].map(p => vivo.get(p)).filter(Boolean), fallo = est.some(v => v.error);
+  const fechas = est.map(v => v.fecha).filter(Boolean).sort((a, b) => hace(a).f - hace(b).f);
+  const hora = f => f.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'}), dia = f => f.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
+  const fBase = meta.fecha ? hace(meta.fecha).f : null;
+  if (fallo) {
+    const f = fechas.length ? hace(fechas[0]).f : fBase;
+    $('fresco').innerHTML = `<span class="viejo">Ministerio sin respuesta<br>precios ${f && f.toDateString() === new Date().toDateString() ? 'de las ' + hora(f) : 'del ' + (f ? dia(f) : '—')}</span>`;
+  } else if (fechas.length) {
+    $('fresco').textContent = `Vigentes a las ${hora(hace(fechas[0]).f)}`;
+  } else if (fBase) {
+    const hoy = fBase.toDateString() === new Date().toDateString();
+    $('fresco').innerHTML = `<span class="${hace(meta.fecha).min > 180 ? 'viejo' : ''}">Datos de las ${hora(fBase)}${hoy ? '' : ' · ' + dia(fBase)}</span>`;
+  }
 }
 function indexar() {  // municipios (centro medio de sus estaciones) y códigos postales
   const acc = new Map();
@@ -592,16 +620,40 @@ async function rellenarFicha(el) {
   const serie = (await historialEst(e)).map(([d, pr]) => [d, pr?.[fi] ?? null]).filter(v => v[1] != null);
   const g = el.querySelector('.evo-g'); if (!g) return;
   if (serie.length < 2) {g.innerHTML = '<span class="nota">No hay precios anteriores de esta estación.</span>'; return}
-  const ys = serie.map(v => v[1]), lo = Math.min(...ys), hi = Math.max(...ys), r = hi - lo || 0.01, W = 320, H = 96;
-  const X = n => 6 + n / (serie.length - 1) * (W - 12), Y = y => 8 + (hi - y) / r * (H - 16);
-  const dif = (ys.at(-1) - ys[0]) * 100, fecha = d => d.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
-  const txt = Math.abs(dif) < 0.1 ? 'Precio estable' : `${dif > 0 ? 'Ha subido' : 'Ha bajado'} ${eur(Math.abs(dif), 1)} cént/l desde el ${fecha(serie[0][0])}`;
-  g.innerHTML = `<div class="evo-r ${dif > 0.1 ? 'sube' : dif < -0.1 ? 'baja' : ''}">${txt}</div>
-    <svg class="evo-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(txt)}">
-      <polyline points="${serie.map((v, n) => X(n).toFixed(1) + ',' + Y(v[1]).toFixed(1)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-      ${serie.map((v, n) => `<circle cx="${X(n).toFixed(1)}" cy="${Y(v[1]).toFixed(1)}" r="${n === serie.length - 1 ? 4 : 2.5}"><title>${fecha(v[0])}: ${eur(v[1])} €/l</title></circle>`).join('')}
-    </svg>
-    <div class="evo-e"><span>${fecha(serie[0][0])}</span><span>mín ${eur(lo)} · máx ${eur(hi)}</span><span>hoy ${eur(ys.at(-1))}</span></div>`;
+  const ys = serie.map(v => v[1]), dif = (ys.at(-1) - ys[0]) * 100;
+  const corta = d => d.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
+  const txt = Math.abs(dif) < 0.1 ? 'Precio estable estos días' : `${dif > 0 ? 'Ha subido' : 'Ha bajado'} ${eur(Math.abs(dif), 1)} cént/l desde el ${corta(serie[0][0])}`;
+  g.innerHTML = `<div class="evo-r ${dif > 0.1 ? 'sube' : dif < -0.1 ? 'baja' : ''}">${txt}</div><div class="graf"></div>`;
+  grafica(g.querySelector('.graf'), serie);
+}
+function grafica(box, serie) {
+  const n = serie.length, ys = serie.map(v => v[1]), lo0 = Math.min(...ys), hi0 = Math.max(...ys), m = Math.max((hi0 - lo0) * .2, .004);
+  const lo = lo0 - m, hi = hi0 + m, W = Math.max(260, box.clientWidth), H = 180, iz = 8, de = 46, ar = 12, ab = 34;
+  const X = k => iz + k / (n - 1) * (W - iz - de), Y = v => ar + (hi - v) / (hi - lo) * (H - ar - ab);
+  const hoyS = new Date().toDateString(), diaSem = d => d.toLocaleDateString('es-ES', {weekday: 'short'}).replace('.', '');
+  const paso = Math.ceil(n * 19 / (W - iz - de));  // que las etiquetas del eje X no se pisen
+  const ticks = [hi0, (hi0 + lo0) / 2, lo0].filter((v, k, a) => k === 0 || Math.abs(v - a[k - 1]) > 1e-4);
+  const ejeX = serie.map(([d], k) => (n - 1 - k) % paso ? '' : `<text x="${X(k)}" y="${H - 18}" text-anchor="middle">${d.toDateString() === hoyS ? 'hoy' : d.getDate()}</text>
+    ${k === 0 || d.getDate() === 1 ? `<text x="${X(k)}" y="${H - 4}" text-anchor="middle" class="mes">${d.toLocaleDateString('es-ES', {month: 'short'}).replace('.', '')}</text>` : ''}`).join('');
+  box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Precio de los últimos ${n} días">
+    ${ticks.map(v => `<line class="rej" x1="${iz}" x2="${W - de + 4}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${W - de + 8}" y="${Y(v) + 4}" class="ty">${eur(v)}</text>`).join('')}
+    <path class="area" d="M${X(0)},${H - ab} ${serie.map((v, k) => `L${X(k).toFixed(1)},${Y(v[1]).toFixed(1)}`).join(' ')} L${X(n - 1)},${H - ab}Z"/>
+    <polyline class="lin" points="${serie.map((v, k) => X(k).toFixed(1) + ',' + Y(v[1]).toFixed(1)).join(' ')}"/>
+    ${serie.map((v, k) => `<circle class="pt" cx="${X(k).toFixed(1)}" cy="${Y(v[1]).toFixed(1)}" r="2.5"/>`).join('')}
+    <g class="ejex">${ejeX}</g>
+    <line class="cursor" y1="${ar - 6}" y2="${H - ab}"/><circle class="sel" r="5"/>
+  </svg><div class="tip"></div>`;
+  const svg = box.querySelector('svg'), cur = svg.querySelector('.cursor'), sel = svg.querySelector('.sel'), tip = box.querySelector('.tip');
+  const mostrar = k => {
+    const [d, v] = serie[k], x = X(k), y = Y(v);
+    cur.setAttribute('x1', x); cur.setAttribute('x2', x); sel.setAttribute('cx', x); sel.setAttribute('cy', y);
+    tip.innerHTML = `<span>${d.toDateString() === hoyS ? 'Hoy' : diaSem(d) + ' ' + corta(d)}</span><b class="num">${eur(v)} €/l</b>`;
+    tip.style.left = Math.min(Math.max(x - tip.offsetWidth / 2, 0), W - tip.offsetWidth) + 'px';
+  };
+  const corta = d => d.toLocaleDateString('es-ES', {day: 'numeric', month: 'short'});
+  const mover = ev => {const r = svg.getBoundingClientRect(); mostrar(Math.max(0, Math.min(n - 1, Math.round((ev.clientX - r.left - iz) / (W - iz - de) * (n - 1)))))};
+  svg.addEventListener('pointerdown', mover); svg.addEventListener('pointermove', mover);
+  mostrar(n - 1);
 }
 const activarFichas = () => document.querySelectorAll('.ficha').forEach(rellenarFicha);
 function alternarFicha(li) {
@@ -648,7 +700,6 @@ function vacio(titulo, texto) {
 function opcRes() {
   const m = st.modo === 'tiempo' ? `${st.min} min en coche` : st.modo === 'km' ? `${st.radio} km a la redonda` : 'Zona dibujada';
   $('filtrosTxt').textContent = `${m} · ${({total: 'más baratas', dist: 'más cercanas'}[st.orden] || 'recomendadas')} · ${importe()} €`;
-  $('opcRes').textContent = `${importe()} € · ${String(consumo()).replace('.', ',')} l/100 km · ${{ahorro: 'ahorrar al máximo', equilibrio: 'equilibrado', rapidez: 'menos desvío'}[prio()]}${st.abiertas ? ' · solo abiertas' : ''}${st.restr ? ' · con socios' : ''}`;
 }
 
 async function pintar(zoom = false) {
@@ -723,7 +774,7 @@ async function pintar(zoom = false) {
 
   [...res].sort((a, b) => b.score - a.score).forEach(x => {
     const m = L.circleMarker([x.e.lat, x.e.lon], {radius: podio.has(x.e) ? 10 : 7, color: '#fff', weight: 1.5, fillColor: x.col, fillOpacity: .95})
-      .bindPopup(`<b>${esc(x.e.r)}</b>${x.e.tv === 'R' ? ' (solo socios)' : ''}<br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br>Con ${importe()} €: ${L1(x.lit)}<br><a class="ir" href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a><button class="det" data-det="${x.e.i}">Últimos días</button>`)
+      .bindPopup(`<b>${esc(x.e.r)}</b>${x.e.tv === 'R' ? ' (solo socios)' : ''}<br>${esc(x.e.d)}, ${esc(x.e.m)}<br>${esc(x.e.h)}<br><b>${eur(x.p)} €/l</b>${lejos(x) ? ' · ' + lejos(x) : ''}<br>Con ${importe()} €: ${L1(x.lit)}<br><a class="ir" href="${ruta(x.e)}" target="_blank" rel="noopener">Cómo llegar</a><button class="det" data-det="${x.e.i}">Más información</button>`)
       .on('click', () => {st.sel = x.e; marcar()});
     m._est = x.e; m.addTo(capa);
   });
@@ -888,23 +939,29 @@ $('recargar').addEventListener('click', async () => {
 });
 
 /* ---------- Tutorial de la primera visita (se recuerda en este navegador) ---------- */
+const abrirAjustes = on => {$('ajustes').classList.toggle('on', on); $('filtros').setAttribute('aria-expanded', on)};
 const PASOS = [
   {sel: '.buscar', t: 'Elige dónde repostar', p: 'Pulsa «Cerca de mí» para usar tu ubicación, o escribe un municipio o código postal. También puedes tocar el mapa.'},
-  {sel: '#chips', t: 'Tu combustible', p: 'Elige qué echas: gasolina 95, 98, diésel… Los precios y las recomendaciones cambian según lo que elijas.'},
-  {sel: () => movil() ? '#filtros' : '#ajustes', t: 'Ajusta la búsqueda', p: 'En Ajustes decides hasta dónde buscar (minutos en coche, kilómetros o una zona que dibujes), cuánto dinero vas a echar y tu prioridad: ahorrar al máximo o desviarte poco.'},
-  {sel: '#recargar', t: 'Precios del día', p: 'Los precios se descargan del Ministerio cada vez que abres la app. Aquí ves la hora de los datos y puedes actualizarlos.'},
-  {sel: () => movil() ? '#vista' : '#mapa', t: 'Lista y mapa', p: 'Arriba verás la gasolinera recomendada. Toca cualquier gasolinera para ver sus precios de los últimos días y cómo llegar.'},
+  {sel: '#chips', t: 'Tu combustible', p: 'Elige qué echas: gasolina 95, 98, diésel… Desliza a los lados para ver todos.'},
+  {sel: '#filtros', t: 'Ajustes', p: 'Aquí ves un resumen de tu búsqueda. Tócalo para abrir todos los ajustes.'},
+  {sel: '#ajustes', antes: () => abrirAjustes(true), despues: () => abrirAjustes(false), t: 'Todo en un panel',
+   p: 'Elige cómo buscar (tiempo en coche, kilómetros o una zona que dibujes) y hasta dónde, cuánto dinero vas a echar, tu prioridad (ahorrar al máximo o desviarte poco), tu consumo y con qué app quieres que te guíe.'},
+  {sel: '#recargar', t: 'Precios del momento', p: 'Los precios se consultan al Ministerio cada vez que abres la app. Arriba ves a qué hora son, y con este botón vuelves a consultarlos.'},
+  {sel: () => movil() ? '#vista' : '#mapa', t: 'Lista y mapa', p: 'La gasolinera recomendada sale arriba. Toca cualquier gasolinera para ver más información: sus precios de los últimos días y cómo llegar.'},
 ];
+let pasoActual = -1;
 function tutorial(n = 0) {
   document.querySelectorAll('.foco,.tuto').forEach(x => x.remove());
-  if (n >= PASOS.length) {store.set('tuto', 1); return}
-  const paso = PASOS[n], el = document.querySelector(typeof paso.sel === 'function' ? paso.sel() : paso.sel);
+  PASOS[pasoActual]?.despues?.(); pasoActual = n;
+  if (n >= PASOS.length) {store.set('tuto', 1); pasoActual = -1; return}
+  const paso = PASOS[n]; paso.antes?.();
+  const el = document.querySelector(typeof paso.sel === 'function' ? paso.sel() : paso.sel);
   if (!el) return tutorial(n + 1);
   el.scrollIntoView({block: 'nearest'});
   const r = el.getBoundingClientRect(), foco = document.createElement('div'), caja = document.createElement('div');
   foco.className = 'foco';
   Object.assign(foco.style, {left: r.left - 4 + 'px', top: r.top - 4 + 'px', width: r.width + 8 + 'px', height: r.height + 8 + 'px'});
-  caja.className = 'tuto' + (r.top > innerHeight * .55 ? ' arriba' : '');
+  caja.className = 'tuto' + (r.height < innerHeight * .4 && r.top + r.height / 2 > innerHeight * .5 ? ' arriba' : '');
   caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-label', 'Tutorial');
   caja.innerHTML = `<h2>${paso.t}</h2><p>${paso.p}</p>
     <div class="pie-t"><div class="pasos">${PASOS.map((_, k) => `<i class="${k === n ? 'on' : ''}"></i>`).join('')}</div>
@@ -912,9 +969,9 @@ function tutorial(n = 0) {
   document.body.append(foco, caja);
   caja.querySelector('.saltar').onclick = () => tutorial(PASOS.length);
   caja.querySelector('.btn').onclick = () => tutorial(n + 1);
-  caja.querySelector('.btn').focus();
+  caja.querySelector('.btn').focus({preventScroll: true});
 }
-$('verTuto').addEventListener('click', () => {$('ajustes').classList.remove('on'); $('filtros').setAttribute('aria-expanded', false); $('opc').open = false; scrollTo(0, 0); setTimeout(() => tutorial(0), 150)});
+$('verTuto').addEventListener('click', () => {abrirAjustes(false); scrollTo(0, 0); setTimeout(() => tutorial(0), 150)});
 addEventListener('keydown', e => {if (e.key === 'Escape' && document.querySelector('.tuto')) tutorial(PASOS.length)});
 
 /* ---------- Arranque y refresco ---------- */
