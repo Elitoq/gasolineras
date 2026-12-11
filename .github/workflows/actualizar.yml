@@ -25,7 +25,7 @@ jobs:
       - name: Descargar precios
         run: |
           mkdir -p _site
-          cp index.html sw.js manifest.webmanifest icon-*.png _site/
+          cp index.html sw.js manifest.webmanifest icono-*.png _site/
           python3 build.py
       - name: Guardar historial si ha cambiado
         run: |
