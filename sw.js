@@ -1,8 +1,9 @@
 // Service worker: la web abre al instante y funciona con mala cobertura.
-// - Página y precios: primero red (siempre lo último), si falla, la copia guardada.
-// - Leaflet, fuentes e iconos: primero la copia guardada.
+// - Página, datos y precios en directo del Ministerio: primero red (siempre lo último);
+//   la copia guardada solo se usa si no hay conexión.
+// - Precios de días pasados (no cambian), Leaflet e iconos: primero la copia guardada.
 // - Rutas (OSRM) y teselas del mapa: solo red.
-const CACHE = 'gasolineras-v1';
+const CACHE = 'surtidor-v2';  // al cambiar el nombre se borran las copias antiguas
 const BASE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
@@ -17,9 +18,10 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || /project-osrm|tile\.openstreetmap/.test(url.host)) return;
   const guardar = r => {if (r.ok) {const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia))} return r};
-  if (url.origin === location.origin && !/\.png$|manifest/.test(url.pathname)) {
-    e.respondWith(fetch(e.request).then(guardar).catch(() => caches.match(e.request, {ignoreSearch: true})));
-  } else {
-    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(guardar)));
-  }
+  const primeroCache = /cdnjs\.cloudflare\.com/.test(url.host) || /\.png$|manifest/.test(url.pathname)
+    || (/serviciosmin/.test(url.host) && /EstacionesTerrestresHist/.test(url.pathname));
+  e.respondWith(primeroCache
+    ? caches.match(e.request).then(r => r || fetch(e.request).then(guardar))
+    : (/serviciosmin/.test(url.host) ? fetch(url.href, {cache: 'no-store', headers: {Accept: 'application/json'}}) : fetch(e.request))
+        .then(guardar).catch(() => caches.match(e.request, {ignoreSearch: true})));
 });

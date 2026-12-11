@@ -110,6 +110,7 @@ h1{margin:0;font-size:30px;line-height:1.05;font-stretch:118%;font-weight:900;le
       <label class="chk"><input type="checkbox" id="restr"> Incluir venta solo a socios</label>
     </div>
     <div class="fila">
+      <button class="btn sec sm" id="verTuto" type="button">Ver el tutorial</button>
       <label>Navegar con <select id="nav"><option value="google">Google Maps</option><option value="apple">Apple Maps</option><option value="waze">Waze</option></select></label>
     </div>
   </details>
@@ -313,6 +314,17 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ba
   .dibujo{bottom:calc(12px + env(safe-area-inset-bottom))}
 }
 @media (prefers-reduced-motion:reduce){.recargar.girando svg{animation:none}}
+/* Tutorial de la primera visita */
+.foco{position:fixed;z-index:2000;pointer-events:none;outline:9999px solid rgba(0,0,0,.6);outline-offset:0;border:2px solid #fff;transition:all .25s}
+.tuto{position:fixed;z-index:2001;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));margin:auto;max-width:420px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:16px;display:grid;gap:10px}
+.tuto.arriba{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
+.tuto h2{margin:0;font-size:18px;font-weight:600}.tuto p{margin:0;font-size:15px;color:var(--mut);line-height:1.45}
+.tuto .pie-t{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tuto .pasos{display:flex;gap:4px}.tuto .pasos i{width:16px;height:3px;background:var(--line)}.tuto .pasos i.on{background:var(--red)}
+.tuto .bt{display:flex;gap:8px}.tuto .btn{height:42px;padding:0 14px}
+.tuto .saltar{background:none;border:0;color:var(--mut);font:inherit;cursor:pointer;padding:0 6px;height:42px}
+@media (prefers-reduced-motion:reduce){.foco{transition:none}}
+
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -449,7 +461,7 @@ async function enDirecto(pids) {
   const faltan = [...pids].filter(p => !vivo.has(p) || Date.now() - vivo.get(p).t > 10 * 6e4);
   if (!faltan.length) return false;
   faltan.forEach(p => vivo.set(p, {t: Date.now(), fecha: vivo.get(p)?.fecha}));  // evita peticiones duplicadas
-  const js = await Promise.all(faltan.map(p => fetch(API + p, {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).catch(() => null)));
+  const js = await Promise.all(faltan.map(p => fetch(API + p, {cache: 'no-store', headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).catch(() => null)));
   let cambio = false;
   js.forEach((j, k) => {
     if (!j?.ListaEESSPrecio) {vivo.set(faltan[k], {t: Date.now()}); return}  // reintenta en 10 min
@@ -874,8 +886,39 @@ $('recargar').addEventListener('click', async () => {
   try {await cargar(); await descarga} finally {b.disabled = false; b.classList.remove('girando')}
 });
 
+/* ---------- Tutorial de la primera visita (se recuerda en este navegador) ---------- */
+const PASOS = [
+  {sel: '.buscar', t: 'Elige dónde repostar', p: 'Pulsa «Cerca de mí» para usar tu ubicación, o escribe un municipio o código postal. También puedes tocar el mapa.'},
+  {sel: '#chips', t: 'Tu combustible', p: 'Elige qué echas: gasolina 95, 98, diésel… Los precios y las recomendaciones cambian según lo que elijas.'},
+  {sel: () => movil() ? '#filtros' : '#ajustes', t: 'Ajusta la búsqueda', p: 'En Ajustes decides hasta dónde buscar (minutos en coche, kilómetros o una zona que dibujes), cuánto dinero vas a echar y tu prioridad: ahorrar al máximo o desviarte poco.'},
+  {sel: '#recargar', t: 'Precios del día', p: 'Los precios se descargan del Ministerio cada vez que abres la app. Aquí ves la hora de los datos y puedes actualizarlos.'},
+  {sel: () => movil() ? '#vista' : '#mapa', t: 'Lista y mapa', p: 'Arriba verás la gasolinera recomendada. Toca cualquier gasolinera para ver sus precios de los últimos días y cómo llegar.'},
+];
+function tutorial(n = 0) {
+  document.querySelectorAll('.foco,.tuto').forEach(x => x.remove());
+  if (n >= PASOS.length) {store.set('tuto', 1); return}
+  const paso = PASOS[n], el = document.querySelector(typeof paso.sel === 'function' ? paso.sel() : paso.sel);
+  if (!el) return tutorial(n + 1);
+  el.scrollIntoView({block: 'nearest'});
+  const r = el.getBoundingClientRect(), foco = document.createElement('div'), caja = document.createElement('div');
+  foco.className = 'foco';
+  Object.assign(foco.style, {left: r.left - 4 + 'px', top: r.top - 4 + 'px', width: r.width + 8 + 'px', height: r.height + 8 + 'px'});
+  caja.className = 'tuto' + (r.top > innerHeight * .55 ? ' arriba' : '');
+  caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-label', 'Tutorial');
+  caja.innerHTML = `<h2>${paso.t}</h2><p>${paso.p}</p>
+    <div class="pie-t"><div class="pasos">${PASOS.map((_, k) => `<i class="${k === n ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="bt"><button class="saltar">Saltar</button><button class="btn rojo">${n === PASOS.length - 1 ? 'Empezar' : 'Siguiente'}</button></div></div>`;
+  document.body.append(foco, caja);
+  caja.querySelector('.saltar').onclick = () => tutorial(PASOS.length);
+  caja.querySelector('.btn').onclick = () => tutorial(n + 1);
+  caja.querySelector('.btn').focus();
+}
+$('verTuto').addEventListener('click', () => {$('ajustes').classList.remove('on'); $('filtros').setAttribute('aria-expanded', false); $('opc').open = false; scrollTo(0, 0); setTimeout(() => tutorial(0), 150)});
+addEventListener('keydown', e => {if (e.key === 'Escape' && document.querySelector('.tuto')) tutorial(PASOS.length)});
+
 /* ---------- Arranque y refresco ---------- */
 cargar().then(() => {
+  if (!store.get('tuto', 0)) setTimeout(() => tutorial(0), 500);
   if (st.centro && E.length) pintar(true);
   navigator.permissions?.query({name: 'geolocation'}).then(p => {if (p.state === 'granted') gps()}).catch(() => {});
 });
